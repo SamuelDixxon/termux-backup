@@ -36,6 +36,6 @@ termux-job-scheduler \
 
 echo "registered job 1001 -> $SCRIPT"
 echo "  at most once every 24h, unmetered network only, while charging, persists across reboots"
-echo "  logs: ~/.shortcuts/.hidden/nightly-sync/"
+echo "  logs: ~/.termux-backup-state/nightly-sync/"
 echo "  re-run schedule-sync any time to update the schedule"
 echo "  full flag list on-device: termux-job-scheduler --help"

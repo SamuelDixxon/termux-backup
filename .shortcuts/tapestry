@@ -37,18 +37,18 @@
 #
 # INSTALL:
 #   cp tapestry ~/.shortcuts/
-#   cp video-utils.sh ~/.shortcuts/.lib/
+#   video-utils.sh ships in the repo at lib/ (kept fresh by the clone pull)
 #   chmod +x ~/.shortcuts/tapestry
-#   (video-utils.sh lives in .lib/ beside this script -- it's sourced, not run)
+#   (video-utils.sh is sourced from ~/termux-backup/lib -- not mirrored into .shortcuts)
 #
 # DEPENDENCIES:
 #   pkg install ffmpeg coreutils
 # =============================================================================
 
 SCRIPT_DIR="$(dirname "$0")"
-# shellcheck source=.lib/video-utils.sh
-if ! source "$SCRIPT_DIR/.lib/video-utils.sh" 2>/dev/null; then
-    echo "x video-utils.sh not found in $SCRIPT_DIR/.lib -- copy it in from the repo"
+# shellcheck source=lib/video-utils.sh
+if ! source "$HOME/termux-backup/lib/video-utils.sh" 2>/dev/null; then
+    echo "x video-utils.sh not found at ~/termux-backup/lib/video-utils.sh -- run sync-in to pull the repo"
     exit 1
 fi
 

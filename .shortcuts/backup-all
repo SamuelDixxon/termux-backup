@@ -11,8 +11,11 @@
 #   never fight over the same log file).
 #
 # WHAT IT DOES:
-#   1. rsync ~/.shortcuts/ -> ~/termux-backup/.shortcuts/  (with --delete)
+#   1. rsync ~/.shortcuts/ -> ~/termux-backup/.shortcuts/  (with --delete;
+#      .hidden/.lib excluded -- since v4.4.34 they live outside .shortcuts)
 #   2. cp ~/.bashrc -> ~/termux-backup/.bashrc
+#   2b. cp ~/.termux-backup-state/segments_data.json -> repo state/ (the
+#       counters' repo home since v4.4.34; commit below carries it)
 #   3. clean-storage --auto (report + purge .burned_originals/ older than 7 days under ~/storage/shared; no labeled deletion)
 #   4. git add -A && git commit (if changes exist)
 #   5. git fetch + rebase onto origin/main (multi-device: another phone may
@@ -91,9 +94,13 @@ log "Repo:   $REPO"
 # -- Step 1: Mirror .shortcuts/ ------------------------------------------------
 # --delete ensures files removed from .shortcuts/ are also removed from repo.
 # --exclude=.git prevents git internals from being touched.
+# --exclude=.hidden/.lib: since v4.4.34 those live OUTSIDE .shortcuts (state
+# in ~/.termux-backup-state/, code in the clone's lib/). Excluding them keeps
+# a phone that hasn't run the new sync-in yet from pushing the old layout
+# back into the repo.
 log "Syncing .shortcuts/ ..."
 mkdir -p "$DEST_SHORTCUTS"
-rsync -a --delete --exclude=".git" "$SRC_SHORTCUTS" "$DEST_SHORTCUTS"
+rsync -a --delete --exclude=".git" --exclude=".hidden" --exclude=".lib" "$SRC_SHORTCUTS" "$DEST_SHORTCUTS"
 ok ".shortcuts/ synced"
 
 # -- Step 2: Mirror .bashrc ----------------------------------------------------
@@ -117,6 +124,20 @@ fi
 if [ ! -f "$SYNC_LOG" ]; then
     echo "Timestamp,Device,Action,Files_Changed,Branch" > "$SYNC_LOG"
     log "Created $(basename "$SYNC_LOG")"
+fi
+
+# -- Step 4b: Copy live counters into the repo state/ --------------------------
+# Since v4.4.34 the counters live phone-side in ~/.termux-backup-state/ and
+# their repo home is state/segments_data.json. Copy the live file in so the
+# commit below carries it; the fetch + rebase + merge-counters flow then
+# treats state/segments_data.json exactly like the old .hidden path.
+PHONE_STATE="$HOME/.termux-backup-state/segments_data.json"
+if [ -f "$PHONE_STATE" ]; then
+    mkdir -p "$REPO/state"
+    cp -f "$PHONE_STATE" "$REPO/state/segments_data.json"
+    ok "counters copied to state/segments_data.json"
+else
+    warn "no phone counters at $PHONE_STATE -- repo copy left as-is"
 fi
 
 # -- Step 5: Git commit --------------------------------------------------------
@@ -155,7 +176,7 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BRANCH")" ]; then
     else
         # Rebase stopped on conflicts -- keep auto-resolving counter-only
         # conflicts until the rebase finishes or something else blocks it.
-        while bash "$REPO/.shortcuts/.lib/merge-counters" --auto; do
+        while bash "$REPO/lib/merge-counters" --auto; do
             if [ ! -d "$REPO/.git/rebase-merge" ] && [ ! -d "$REPO/.git/rebase-apply" ]; then
                 rebase_ok=1
                 break
@@ -168,7 +189,7 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BRANCH")" ]; then
         git rebase --abort 2>/dev/null
         fail "Rebase hit conflicts backup-all can't auto-resolve -- nothing was pushed."
         echo "  cd $REPO && git pull --rebase   # resolve by hand, then re-run syncup"
-        echo "  (counters alone? bash ~/.shortcuts/.lib/merge-counters, then git rebase --continue)"
+        echo "  (counters alone? bash ~/termux-backup/lib/merge-counters, then git rebase --continue)"
         exit 1
     fi
 else

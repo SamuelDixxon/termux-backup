@@ -20,9 +20,9 @@ Unlike standard backups, this system uses `rsync --delete` to enforce a bidirect
 * **org-camera-album**: Automates the movement and gallery-refreshing of raw media files (thin wrapper for org-media --camera-album since v4.4.33).
 * **iir-log**: A background service logging detailed battery telemetry to CSV.
 
-### Data Engine (.hidden/)
-* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups.
-* **segment_manager2.py**: The logic engine for maintaining metadata consistency across all three phones.
+### Data Engine (lib/ + ~/.termux-backup-state/)
+* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups. Lives on-device in ~/.termux-backup-state/ (repo home: state/).
+* **segment_manager.py**: The logic engine for maintaining metadata consistency across all three phones. Lives in the repo at lib/ and runs straight from the clone.
 
 ## 🚀 Deployment
 
@@ -52,9 +52,9 @@ Unlike standard backups, this system uses `rsync --delete` to enforce a bidirect
 * **org-camera-album**: Automates the movement and gallery-refreshing of raw media files (thin wrapper for org-media --camera-album since v4.4.33).
 * **iir-log**: A background service logging detailed battery telemetry to CSV.
 
-### Data Engine (.hidden/)
-* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups.
-* **segment_manager2.py**: The logic engine for maintaining metadata consistency across all three phones.
+### Data Engine (lib/ + ~/.termux-backup-state/)
+* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups. Lives on-device in ~/.termux-backup-state/ (repo home: state/).
+* **segment_manager.py**: The logic engine for maintaining metadata consistency across all three phones. Lives in the repo at lib/ and runs straight from the clone.
 
 ## 🚀 Deployment
 
@@ -84,9 +84,9 @@ Unlike standard backups, this system uses `rsync --delete` to enforce a bidirect
 * **org-camera-album**: Automates the movement and gallery-refreshing of raw media files (thin wrapper for org-media --camera-album since v4.4.33).
 * **iir-log**: A background service logging detailed battery telemetry to CSV.
 
-### Data Engine (.hidden/)
-* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups.
-* **segment_manager2.py**: The logic engine for maintaining metadata consistency across all three phones.
+### Data Engine (lib/ + ~/.termux-backup-state/)
+* **segments_data.json**: The central database for tracking video series counters and optimized hashtag groups. Lives on-device in ~/.termux-backup-state/ (repo home: state/).
+* **segment_manager.py**: The logic engine for maintaining metadata consistency across all three phones. Lives in the repo at lib/ and runs straight from the clone.
 
 ## 🚀 Deployment
 

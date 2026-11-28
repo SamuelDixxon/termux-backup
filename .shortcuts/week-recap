@@ -45,8 +45,8 @@ if [ -z "$HOME" ]; then
 fi
 export PATH="/data/data/com.termux/files/usr/bin:$PATH"
 
-DATA_FILE="$HOME/.shortcuts/.hidden/segments_data.json"
-STATE_FILE="$HOME/.shortcuts/.hidden/week_recap_state.json"
+DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
+STATE_FILE="$HOME/.termux-backup-state/week_recap_state.json"
 SHARED="$HOME/storage/shared"
 
 # -- argument parsing -------------------------------------------------------

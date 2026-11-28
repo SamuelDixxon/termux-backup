@@ -24,7 +24,7 @@ Failure handling: `backup-all` refuses to push on real conflicts instead of
 guessing (`merge-counters` only auto-resolves `segments_data.json`). A
 scheduled run that hits one logs the failure and fires a
 `termux-notification` — it never dies quietly. Logs live in
-`~/.shortcuts/.hidden/nightly-sync/` (newest 20 kept). Both steps are
+`~/.termux-backup-state/nightly-sync/` (newest 20 kept). Both steps are
 invoked via `bash` explicitly, so a lost exec bit can never silently skip
 the run (cf. the 2026-10-12 incident).
 
@@ -67,7 +67,7 @@ termux-job-scheduler --help
 
 ## Checking it ran
 
-- **Logs:** `~/.shortcuts/.hidden/nightly-sync/` — newest first. A healthy
+- **Logs:** `~/.termux-backup-state/nightly-sync/` — newest first. A healthy
   run ends with `backup-all OK` and `=== done`.
 - **Failures:** a `termux-notification` titled "nightly-sync" names the step
   that failed and the log file. Open Termux and run that step by hand

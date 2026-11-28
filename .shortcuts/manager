@@ -2,4 +2,4 @@
 # SUMMARY: Hashtag manager (CRUD) for content segments
 # GROUP: pipeline
 termux-toast "Opening Hashtag Manager (CRUD)"
-python ~/.shortcuts/.hidden/segment_manager.py
+python ~/termux-backup/lib/segment_manager.py

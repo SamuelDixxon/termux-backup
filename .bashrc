@@ -167,8 +167,8 @@ alias bball='bash $HOME/.shortcuts/batch-backup --all'
 alias zipall='bash $HOME/.shortcuts/batch-backup --all'  # v4.4.30: clearer name for bball; both work
 alias bbhot='bash $HOME/.shortcuts/batch-backup --hot'
 alias bbunzipped='bash $HOME/.shortcuts/batch-backup --unzipped'
-alias mgr='python3 $HOME/.shortcuts/.hidden/segment_manager.py'
-alias quick='python3 $HOME/.shortcuts/.hidden/segment_manager.py --quick'
+alias mgr='python3 $HOME/termux-backup/lib/segment_manager.py'
+alias quick='python3 $HOME/termux-backup/lib/segment_manager.py --quick'
 alias syncup='bash $HOME/.shortcuts/backup-all'
 alias transfer='bash $HOME/.shortcuts/transfer-export'
 alias tapestry='bash $HOME/.shortcuts/tapestry'
@@ -187,8 +187,8 @@ alias stage15reel='bash $HOME/.shortcuts/sandwich'
 alias stage2='bash $HOME/.shortcuts/batch-backup'
 alias stage2hot='bash $HOME/.shortcuts/batch-backup --hot'
 alias stage3='bash $HOME/.shortcuts/backup-all'
-alias stage4='python3 $HOME/.shortcuts/.hidden/segment_manager.py'
-alias stage4quick='python3 $HOME/.shortcuts/.hidden/segment_manager.py --quick'
+alias stage4='python3 $HOME/termux-backup/lib/segment_manager.py'
+alias stage4quick='python3 $HOME/termux-backup/lib/segment_manager.py --quick'
 alias stage5='bash $HOME/.shortcuts/transfer-export'
 
 # Non-destructive regression sweep. Deliberately scoped to Stage 1.5 only
@@ -203,7 +203,7 @@ alias stage5='bash $HOME/.shortcuts/transfer-export'
 # real video files.
 pipeline_regress() {
     local TESTSEG="${1:-regtest}"
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
 
     echo "=== Pipeline regression sweep: $TESTSEG ==="
     echo ""
@@ -274,7 +274,7 @@ alias bashcheck='bash -n ~/.bashrc && echo "no syntax errors"'
 # Flags hot segments (>=50) with no zip as !!
 # =============================================================================
 seg_status() {
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     local SHARED="$HOME/storage/shared"
     local EXPORT="$SHARED/Export"
     [ ! -f "$DATA" ] && echo "segments_data.json not found" && return 1
@@ -324,7 +324,7 @@ alias exsum='export_summary'
 # =============================================================================
 seg_add() {
     local NAME="$1" DESC="$2" TAGS="$3"
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     if [ -z "$NAME" ] || [ -z "$DESC" ] || [ -z "$TAGS" ]; then
         echo "Usage: seg-add <name> <description> \"#tag1 #tag2\""
         return 1
@@ -354,7 +354,7 @@ alias segadd='seg_add'
 seg_set_counter() {
     local NAME="$1"
     local COUNT="$2"
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     if [ -z "$NAME" ] || [ -z "$COUNT" ]; then
         echo "Usage: seg-set <segment-name> <counter>"
         return 1
@@ -383,7 +383,7 @@ alias segset='seg_set_counter'
 seg_bump() {
     local NAME="$1"
     local N="${2:-1}"
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     [ -z "$NAME" ] && echo "Usage: seg-bump <segment-name> [N]" && return 1
     python3 -c "
 import json
@@ -474,7 +474,7 @@ mkshot_burn() {
     local shared="$HOME/storage/shared"
     local dcim="$shared/DCIM/Camera"
     local dest="$shared/$name"
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     local timeout_secs=600
 
     [ -z "$name" ] && echo "Usage: mkshot-burn <segment-name> [--dur N] [--first-only] [--timeout N]" && return 1
@@ -650,7 +650,7 @@ termux_info() {
     echo ""
     echo "Export/:  $(find $HOME/storage/shared/Export -name '*.zip' 2>/dev/null | wc -l) zip(s)"
     echo "Segments: $(python3 -c \
-        "import json; d=json.load(open('$HOME/.shortcuts/.hidden/segments_data.json')); print(len(d['segments']))" \
+        "import json; d=json.load(open('$HOME/.termux-backup-state/segments_data.json')); print(len(d['segments']))" \
         2>/dev/null || echo '?')"
     echo ""
 }
@@ -702,7 +702,7 @@ debug_folder() {
     local name="${1:-$(pwd)}"
     local shared="$HOME/storage/shared"
     local export_dir="$shared/Export"
-    local data_file="$HOME/.shortcuts/.hidden/segments_data.json"
+    local data_file="$HOME/.termux-backup-state/segments_data.json"
     local full_path=""
     if [ -d "$shared/$name" ]; then
         full_path="$shared/$name"
@@ -1052,8 +1052,8 @@ alias waveform='waveform_img'
 # so the collision check (`type -t`) actually sees the full set.
 # =============================================================================
 _generate_segment_aliases() {
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
-    local LIB="$HOME/.shortcuts/.hidden/seg_alias.py"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
+    local LIB="$HOME/termux-backup/lib/seg_alias.py"
     [ ! -f "$DATA" ] && return 0
     [ ! -f "$LIB" ] && return 0
 
@@ -1088,7 +1088,7 @@ _generate_segment_aliases
 
 # List every segment's current alias (auto-computed or overridden), so you
 # can sanity-check the abbreviations without hunting through `alias -p`.
-alias segaliases='python3 $HOME/.shortcuts/.hidden/seg_alias.py list'
+alias segaliases='python3 $HOME/termux-backup/lib/seg_alias.py list'
 
 # Hand-tune any specific abbreviation the algorithm didn't get right.
 # Usage: seg-alias-set "book review" bkrw
@@ -1098,7 +1098,7 @@ seg_alias_set() {
         echo 'Usage: seg-alias-set "<segment name>" <alias>'
         return 1
     fi
-    python3 "$HOME/.shortcuts/.hidden/seg_alias.py" set-override "$name" "$custom"
+    python3 "$HOME/termux-backup/lib/seg_alias.py" set-override "$name" "$custom"
 }
 alias segaliasset='seg_alias_set'
 

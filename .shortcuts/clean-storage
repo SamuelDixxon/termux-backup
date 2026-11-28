@@ -122,7 +122,7 @@ while IFS= read -r -d '' d; do
 done < <(find "$SHARED" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
 
 SEG_NAMES_LOWER=()
-DATA_JSON="$HOME/.shortcuts/.hidden/segments_data.json"
+DATA_JSON="$HOME/.termux-backup-state/segments_data.json"
 if command -v jq >/dev/null 2>&1 && [ -f "$DATA_JSON" ]; then
     while IFS= read -r _n; do
         [ -n "$_n" ] && SEG_NAMES_LOWER+=("${_n,,}")

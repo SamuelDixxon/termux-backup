@@ -43,7 +43,7 @@
 # =============================================================================
 
 SHARED="$HOME/storage/shared"
-HIDDEN="$HOME/.shortcuts/.hidden"
+STATE="$HOME/.termux-backup-state"
 
 
 # --- dialog helpers: announce the popup before blocking on it ---------------

@@ -173,7 +173,7 @@ burn_thumb() {
 
     # Auto-read label from session.json if not provided
     if [ -z "$label" ]; then
-        local SESSION="$HOME/.shortcuts/.hidden/session.json"
+        local SESSION="$HOME/.termux-backup-state/session.json"
         if [ -f "$SESSION" ]; then
             seg=$(python3 -c "import json; d=json.load(open('$SESSION')); print(d.get('segment',''))")
             count=$(python3 -c "import json; d=json.load(open('$SESSION')); print(d.get('counter',''))")
@@ -267,7 +267,7 @@ burn_thumb_segment() {
     [ -z "$folder" ] && echo "Usage: burn-thumb-segment <segment_folder> [--mode copy|overwrite|newfolder] [--dur N] [--timeout N]" && return 1
     [ ! -d "$folder" ] && echo "x Folder not found: $folder" && return 1
 
-    local DATA="$HOME/.shortcuts/.hidden/segments_data.json"
+    local DATA="$HOME/.termux-backup-state/segments_data.json"
     [ ! -f "$DATA" ] && echo "x segments_data.json not found: $DATA" && return 1
 
     local segment

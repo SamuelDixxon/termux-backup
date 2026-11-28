@@ -13,7 +13,7 @@
 # GROUP: backup
 set -uo pipefail
 
-LOG_DIR="$HOME/.shortcuts/.hidden/nightly-sync"
+LOG_DIR="$HOME/.termux-backup-state/nightly-sync"
 mkdir -p "$LOG_DIR"
 ls -t "$LOG_DIR"/nightly-sync-*.log 2>/dev/null | tail -n +21 | xargs -r rm -f
 LOG="$LOG_DIR/nightly-sync-$(date +%Y%m%d-%H%M%S).log"

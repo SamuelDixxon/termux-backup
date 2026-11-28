@@ -56,7 +56,7 @@
 #   z_backup function must be defined in ~/.bashrc
 #
 # FILES:
-#   ~/.shortcuts/.hidden/segments_data.json  -- segment counter database
+#   ~/.termux-backup-state/segments_data.json  -- segment counter database
 #   ~/storage/shared/Export/                 -- zip output directory
 #
 # PIPELINE POSITION:
@@ -82,7 +82,7 @@ set -eo pipefail
 # -- Configuration -------------------------------------------------------------
 SHARED="$HOME/storage/shared"          # FUSE-mounted Android shared storage
 EXPORT="$SHARED/Export"                # Canonical zip output location
-DATA_FILE="$HOME/.shortcuts/.hidden/segments_data.json"
+DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
 HOT_THRESHOLD=50                       # counter >= this = "hot" segment
 MERGE_SCRATCH="/data/data/com.termux/files/home/.cache/batch-backup-merge"
 ZIP_BIN="/data/data/com.termux/files/usr/bin/zip"

@@ -118,16 +118,18 @@ with `readlink -f` before any `find` runs
 
 ## Tools
 
-Everything lives in `.shortcuts/` (Termux:Widget-ready) and self-describes
-via `# SUMMARY:` / `# GROUP:` header lines. On-device, `tools` renders this
+Widget entry points live in `.shortcuts/` (Termux:Widget-ready) and self-describe
+via `# SUMMARY:` / `# GROUP:` header lines. Shared code lives in `lib/` and runs
+straight from the repo clone; live state (counters, session) lives on-device in
+`~/.termux-backup-state/` (repo home: `state/`). On-device, `tools` renders this
 inventory grouped; on login the shell prints a one-line banner and only
 mentions what's new since your last session.
 
 **Pipeline** — `content-pipeline-segment-first` (session-first: pick segment, copy hashtags, manage counter) · `pipeline` (post-shoot chain: organize → zip → hashtags) · `manager` (hashtag CRUD)
 
-**Media** — `org-camera-album` (wrapper for org-media --camera-album: move DCIM/Camera + Edits into a new folder) · `org-media` (organize Camera/Screenshots/Downloads/Edits with filters + dry-run; no-arg = original behavior) · `org-camera-album-burn.sh` (organize into a segment + burn sequential thumbnails) · `burn_thumb.sh` (burn text labels onto video) · `tapestry` (NxN clip grid) · `sandwich` (stitch clips into one reel) · `video-utils.sh` (shared ffmpeg helpers, in .shortcuts/.lib/)
+**Media** — `org-camera-album` (wrapper for org-media --camera-album: move DCIM/Camera + Edits into a new folder) · `org-media` (organize Camera/Screenshots/Downloads/Edits with filters + dry-run; no-arg = original behavior) · `org-camera-album-burn.sh` (organize into a segment + burn sequential thumbnails) · `burn_thumb.sh` (burn text labels onto video) · `tapestry` (NxN clip grid) · `sandwich` (stitch clips into one reel) · `video-utils.sh` (shared ffmpeg helpers, in lib/)
 
-**Backup & sync** — `backup-all` (mirror to git repo: rebase-before-push, counter-safe) · `sync-in` (pull repo, mirror scripts, update .bashrc) · `merge-counters` (auto-resolve counter conflicts, max wins; in .shortcuts/.lib/) · `backup-folder` (dialog-driven zip to Export/) · `batch-backup` (zip segment folders, 4 modes) · `transfer-export` (Export/ → SD card or Raspberry Pi) · `pi-check` (diagnose the phone → Pi SSH path, patch transfer-export, prove one transfer) · `clean-storage` (per-segment storage report, auto-purge stale burned originals, labeled pick-list)
+**Backup & sync** — `backup-all` (mirror to git repo: rebase-before-push, counter-safe) · `sync-in` (pull repo, mirror scripts, update .bashrc) · `merge-counters` (auto-resolve counter conflicts, max wins; in lib/) · `backup-folder` (dialog-driven zip to Export/) · `batch-backup` (zip segment folders, 4 modes) · `transfer-export` (Export/ → SD card or Raspberry Pi) · `pi-check` (diagnose the phone → Pi SSH path, patch transfer-export, prove one transfer) · `clean-storage` (per-segment storage report, auto-purge stale burned originals, labeled pick-list)
 
 **Content** — `pistol_squat_log.sh` (log a session, copy summary) · `week-recap` (title + description for a week's bundle)
 

@@ -131,7 +131,7 @@ echo -e "${GRAY}  → Enter 'q' when done to finish the pipeline.${RESET}"
 echo ""
 confirm_continue 3
 
-python "$SHORTCUTS/.hidden/segment_manager.py"
+python "$HOME/termux-backup/lib/segment_manager.py"
 EXIT_MGR=$?
 
 if [ $EXIT_MGR -ne 0 ]; then

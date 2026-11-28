@@ -39,7 +39,7 @@ for _edits in "$SHARED_STORAGE_ROOT/Movies/Edits" "$SHARED_STORAGE_ROOT/Edits" "
   if [ -d "$_edits" ]; then SOURCES+=("$_edits"); break; fi
 done
 unset _edits
-DATA_FILE="$HOME/.shortcuts/.hidden/segments_data.json"
+DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
 DUR=3
 # Overridable via environment since this script takes no CLI args (it's
 # typically launched from a Termux widget, not a terminal): run as

@@ -1,24 +1,38 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# SUMMARY: Pull the repo, mirror .shortcuts (counters merge max-wins), update .bashrc if it differs
+# SUMMARY: Pull the repo, mirror .shortcuts, migrate + merge state (counters max-wins), update .bashrc if it differs
 # GROUP: backup
 set -euo pipefail
 
 D="$HOME/termux-backup"
 S="$HOME/.shortcuts"
 B="$HOME/.bashrc"
+STATE_DIR="$HOME/.termux-backup-state"
+OLD_HIDDEN="$S/.hidden"
 DEVICE=$(getprop ro.product.model | tr -d ' ')
 
 echo "📱 Device: $DEVICE"
 
-# 0. Stash the phone's live counters BEFORE the mirror can clobber them.
-# Counters are monotonic (max-wins); a blind rsync would "reset" any
-# increments made on this phone since the last push.
-COUNTERS_FILE=".hidden/segments_data.json"
+mkdir -p "$STATE_DIR"
+
+# 0. Stash the phone's live counters BEFORE anything can clobber them.
+# Counters are monotonic (max-wins); a blind overwrite would "reset" any
+# increments made on this phone since the last push. Since v4.4.34 the
+# counters live in ~/.termux-backup-state/; on the first run after the
+# move-out they still live in the old .shortcuts/.hidden/ -- check both,
+# state dir first (it is the live home once migrated).
 PHONE_COUNTERS=""
-if [ -f "$S/$COUNTERS_FILE" ]; then
-    PHONE_COUNTERS="$(mktemp)"
-    cp "$S/$COUNTERS_FILE" "$PHONE_COUNTERS"
+_cand=""
+if [ -f "$STATE_DIR/segments_data.json" ]; then
+    _cand="$STATE_DIR/segments_data.json"
+elif [ -f "$OLD_HIDDEN/segments_data.json" ]; then
+    _cand="$OLD_HIDDEN/segments_data.json"
 fi
+if [ -n "$_cand" ]; then
+    PHONE_COUNTERS="$(mktemp)"
+    cp "$_cand" "$PHONE_COUNTERS"
+    echo "Stashed phone counters from $_cand"
+fi
+unset _cand
 
 # 1. Pull latest "Source of Truth" from GitHub
 echo "📥 Pulling latest Cloud data..."
@@ -26,33 +40,15 @@ cd "$D"
 git fetch origin main
 git reset --hard origin/main  # Force local backup folder to match GitHub exactly
 
-# 2. Sync Backup -> System with DELETE
-echo "🔄 Mirroring Backup to System (Deleting junk)..."
-# rsync is the best tool for this. If not installed: pkg install rsync
-# This makes ~/.shortcuts EXACTLY match ~/termux-backup/.shortcuts
-rsync -rtv --delete "$D/.shortcuts/" "$S/"
-# Restore exec bits on the mirrored tool scripts (v4.4.23): repo blobs
-# ship 100644 and rsync without -p does not preserve permissions, so
-# scripts mirrored by sync-in arrive non-executable. That silently
-# breaks anything that runs a script directly -- Termux:Widget taps and
-# the nightly-sync job (schedule-sync refuses to register a
-# non-executable script, and the job service cannot run one). Aliases
-# that invoke scripts via `bash` are unaffected, which is why this went
-# unnoticed. Skips *.md docs; .hidden/ is untouched (not top-level files).
-for _f in "$S"/*; do
-    case "$_f" in
-        *.md) ;;
-        *) [ -f "$_f" ] && chmod +x "$_f" ;;
-    esac
-done
-unset _f
-
-# 3. Merge counters (max-wins): no counter ever goes backwards.
-# The rsync above just overwrote the live counters file with the repo copy;
-# fold the stashed phone values back in, keeping the highest per segment.
-if [ -n "$PHONE_COUNTERS" ] && [ -f "$PHONE_COUNTERS" ] && command -v python3 >/dev/null 2>&1; then
-    echo "Merging counters (highest wins per segment)..."
-    python3 - "$PHONE_COUNTERS" "$S/$COUNTERS_FILE" <<'PYEOF_INNER'
+# 2. Seed the state-dir counters from the repo copy, then merge the stashed
+# phone values back in (max-wins): no counter ever goes backwards.
+REPO_COUNTERS="$D/state/segments_data.json"
+if [ -f "$REPO_COUNTERS" ]; then
+    cp -f "$REPO_COUNTERS" "$STATE_DIR/segments_data.json"
+    if [ -n "$PHONE_COUNTERS" ] && [ -f "$PHONE_COUNTERS" ]; then
+        if command -v python3 >/dev/null 2>&1; then
+            echo "Merging counters (highest wins per segment)..."
+            python3 - "$PHONE_COUNTERS" "$STATE_DIR/segments_data.json" <<'PYEOF_INNER'
 import json, sys
 phone_p, live_p = sys.argv[1], sys.argv[2]
 def load(p):
@@ -85,13 +81,81 @@ with open(live_p, "w") as f:
         json.dump(live_segs, f, indent=2)
 print("v counters merged -- none decreased")
 PYEOF_INNER
+        else
+            echo "! python3 not found -- skipping counter merge (counters may be stale)" >&2
+        fi
+        rm -f "$PHONE_COUNTERS"
+    fi
+elif [ -n "$PHONE_COUNTERS" ] && [ -f "$PHONE_COUNTERS" ]; then
+    # Repo has no state/segments_data.json (pre-v4.4.34 clone?) -- the
+    # phone's live counters are the only copy; keep them.
+    cp -f "$PHONE_COUNTERS" "$STATE_DIR/segments_data.json"
     rm -f "$PHONE_COUNTERS"
-elif [ -n "$PHONE_COUNTERS" ]; then
-    echo "! python3 not found -- skipping counter merge (counters may be stale)" >&2
-    rm -f "$PHONE_COUNTERS"
+    echo "v phone counters kept (no repo copy found)"
+else
+    echo "! no counters found in repo or on phone -- state dir has no segments_data.json" >&2
 fi
 
-# 4. Update .bashrc if its contents differ from the repo copy.
+# 3. Migrate the rest of the old .hidden state BEFORE the mirror below
+# deletes .shortcuts/.hidden from the phone. A state-dir copy, once it
+# exists, always wins -- migration only fills gaps.
+for _f in session.json week_recap_state.json alias_overrides.json; do
+    if [ ! -f "$STATE_DIR/$_f" ] && [ -f "$OLD_HIDDEN/$_f" ]; then
+        cp "$OLD_HIDDEN/$_f" "$STATE_DIR/$_f"
+        echo "Migrated $_f -> ~/.termux-backup-state/"
+    fi
+done
+unset _f
+if [ ! -d "$STATE_DIR/nightly-sync" ] && [ -d "$OLD_HIDDEN/nightly-sync" ]; then
+    cp -r "$OLD_HIDDEN/nightly-sync" "$STATE_DIR/nightly-sync"
+    echo "Migrated nightly-sync/ logs -> ~/.termux-backup-state/"
+fi
+# Rescue anything else that lived in the old .hidden (phone-side files the
+# repo never knew about) so the --delete mirror can't silently destroy it.
+if [ -d "$OLD_HIDDEN" ]; then
+    _rescued=0
+    for _p in "$OLD_HIDDEN"/* "$OLD_HIDDEN"/.[!.]*; do
+        [ -e "$_p" ] || continue
+        case "$(basename "$_p")" in
+            segments_data.json|session.json|week_recap_state.json|alias_overrides.json|segment_manager.py|seg_alias.py|nightly-sync|.gitkeep) ;;
+            *)
+                mkdir -p "$STATE_DIR/rescued-hidden"
+                if cp -r "$_p" "$STATE_DIR/rescued-hidden/"; then
+                    _rescued=$((_rescued + 1))
+                fi
+                ;;
+        esac
+    done
+    if [ "$_rescued" -gt 0 ]; then
+        echo "! rescued $_rescued unknown file(s) from old .hidden -> ~/.termux-backup-state/rescued-hidden/ (review when you can)"
+    fi
+    unset _p _rescued
+fi
+
+# 4. Sync Backup -> System with DELETE
+echo "🔄 Mirroring Backup to System (Deleting junk)..."
+# rsync is the best tool for this. If not installed: pkg install rsync
+# This makes ~/.shortcuts EXACTLY match ~/termux-backup/.shortcuts
+rsync -rtv --delete "$D/.shortcuts/" "$S/"
+# Restore exec bits on the mirrored tool scripts (v4.4.23): repo blobs
+# ship 100644 and rsync without -p does not preserve permissions, so
+# scripts mirrored by sync-in arrive non-executable. That silently
+# breaks anything that runs a script directly -- Termux:Widget taps and
+# the nightly-sync job (schedule-sync refuses to register a
+# non-executable script, and the job service cannot run one). Aliases
+# that invoke scripts via `bash` are unaffected, which is why this went
+# unnoticed. Skips *.md docs. Since v4.4.34 .shortcuts/ holds entry
+# points only -- lib/ runs straight from the clone and state lives in
+# ~/.termux-backup-state/ -- so this glob covers everything mirrored.
+for _f in "$S"/*; do
+    case "$_f" in
+        *.md) ;;
+        *) [ -f "$_f" ] && chmod +x "$_f" ;;
+    esac
+done
+unset _f
+
+# 5. Update .bashrc if its contents differ from the repo copy.
 # mtime comparison (-nt) lies after any manual copy (the live file looks
 # "newer" forever), so compare bytes instead; fall back to -nt if cmp is missing.
 bashrc_differs() {

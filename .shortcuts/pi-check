@@ -227,7 +227,7 @@ EXPORT_DIR="$HOME/storage/shared/Export"
 TEST_FILE=$(ls -S "$EXPORT_DIR"/*.zip 2>/dev/null | head -n 1)
 if [ -z "$TEST_FILE" ]; then
   # No zip yet: send a tiny probe file instead so the path is still proven.
-  TEST_FILE="$HOME/.shortcuts/.hidden/pi-check-probe.txt"
+  TEST_FILE="$HOME/.termux-backup-state/pi-check-probe.txt"
   mkdir -p "$(dirname "$TEST_FILE")"
   echo "pi-check probe $(date -u +%FT%TZ)" > "$TEST_FILE"
   hint "No Export/ zip found -- sending a tiny probe file instead (run bball / zb first for a real zip)"

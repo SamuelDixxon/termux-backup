@@ -110,9 +110,9 @@ log "=== content-pipeline-segment-first starting ==="
 # mkshot / mkshot_burn live in .bashrc, not standalone scripts.
 source "$HOME/.bashrc" 2>/dev/null || true
 
-SESSION_FILE="$HOME/.shortcuts/.hidden/session.json"
-MANAGER="$HOME/.shortcuts/.hidden/segment_manager.py"
-DATA_FILE="$HOME/.shortcuts/.hidden/segments_data.json"
+SESSION_FILE="$HOME/.termux-backup-state/session.json"
+MANAGER="$HOME/termux-backup/lib/segment_manager.py"
+DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
 
 # =============================================================================
 # STEP 1: segment_manager -- pick segment, copy hashtags, write session.json
