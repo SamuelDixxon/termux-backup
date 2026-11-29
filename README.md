@@ -116,16 +116,19 @@ version reported zero folders on the phone. The scan root is resolved
 with `readlink -f` before any `find` runs
 ([docs/debugging.md](docs/debugging.md)).
 
-## Layout after the declutter (v4.4.32–v4.4.35)
+## Layout after the declutter (v4.4.32–v4.4.36)
 
-Four releases in November 2026 reorganized where everything lives, so the
+Five releases in November 2026 reorganized where everything lives, so the
 Termux widget list is entry points only:
 
-- **`.shortcuts/` = widget entry points only** (20 files). Everything in
+- **`.shortcuts/` = widget entry points only** (15 files). Everything in
   this folder renders as a widget row, so nothing else lives here — no
-  libraries, no state, no docs.
+  libraries, no state, no docs. The rare tools sit behind one launcher
+  row, `toolbox` (v4.4.36): a dialog picker for the tools in `lib/`.
 - **Shared code in `lib/`** — `video-utils.sh`, `merge-counters`,
-  `segment_manager.py`, `seg_alias.py`. On the phone the scripts reference
+  `segment_manager.py`, `seg_alias.py`, plus (since v4.4.36) the rare
+  tools `schedule-sync`, `transfer-export`, `clean-session`, `pi-check`,
+  `tools` and the scheduler-run `nightly-sync`. On the phone the scripts reference
   it at `$HOME/termux-backup/lib/`, straight from the git clone; sync-in's
   pull keeps it fresh, no mirror step.
 - **Live state is phone-local** in `~/.termux-backup-state/` —
@@ -158,11 +161,11 @@ mentions what's new since your last session.
 
 **Media** — `org-camera-album` (wrapper for org-media --camera-album: move DCIM/Camera + Edits into a new folder) · `org-media` (organize Camera/Screenshots/Downloads/Edits with filters + dry-run; no-arg = original behavior) · `org-camera-album-burn.sh` (organize into a segment + burn sequential thumbnails) · `burn_thumb.sh` (burn text labels onto video) · `tapestry` (NxN clip grid) · `sandwich` (stitch clips into one reel) · `video-utils.sh` (shared ffmpeg helpers, in lib/)
 
-**Backup & sync** — `backup-all` (mirror to git repo: rebase-before-push, counter-safe) · `sync-in` (pull repo, mirror scripts, update .bashrc) · `merge-counters` (auto-resolve counter conflicts, max wins; in lib/) · `backup-folder` (dialog-driven zip to Export/) · `batch-backup` (zip segment folders, 4 modes) · `transfer-export` (Export/ → SD card or Raspberry Pi) · `pi-check` (diagnose the phone → Pi SSH path, patch transfer-export, prove one transfer) · `clean-storage` (per-segment storage report, auto-purge stale burned originals, labeled pick-list)
+**Backup & sync** — `backup-all` (mirror to git repo: rebase-before-push, counter-safe) · `sync-in` (pull repo, mirror scripts, update .bashrc) · `merge-counters` (auto-resolve counter conflicts, max wins; in lib/) · `backup-folder` (dialog-driven zip to Export/) · `batch-backup` (zip segment folders, 4 modes) · `transfer-export` (Export/ → SD card or Raspberry Pi; in lib/) · `pi-check` (diagnose the phone → Pi SSH path, patch transfer-export, prove one transfer; in lib/) · `clean-storage` (per-segment storage report, auto-purge stale burned originals, labeled pick-list)
 
 **Content** — `pistol_squat_log.sh` (log a session, copy summary) · `week-recap` (title + description for a week's bundle)
 
-**Utility** — `tools` (this inventory, live) · `clean-session` (fresh Termux start)
+**Utility** — `toolbox` (rare-tools launcher: schedule-sync, transfer-export, clean-session, pi-check, tools) · `tools` (this inventory, live; in lib/) · `clean-session` (fresh Termux start; in lib/)
 
 ## Docs
 

@@ -169,7 +169,7 @@ alias bbunzipped='bash $HOME/.shortcuts/batch-backup --unzipped'
 alias mgr='python3 $HOME/termux-backup/lib/segment_manager.py'
 alias quick='python3 $HOME/termux-backup/lib/segment_manager.py --quick'
 alias syncup='bash $HOME/.shortcuts/backup-all'
-alias transfer='bash $HOME/.shortcuts/transfer-export'
+alias transfer='bash $HOME/termux-backup/lib/transfer-export'
 alias tapestry='bash $HOME/.shortcuts/tapestry'
 alias sandwich='bash $HOME/.shortcuts/sandwich'
 
@@ -188,7 +188,7 @@ alias stage2hot='bash $HOME/.shortcuts/batch-backup --hot'
 alias stage3='bash $HOME/.shortcuts/backup-all'
 alias stage4='python3 $HOME/termux-backup/lib/segment_manager.py'
 alias stage4quick='python3 $HOME/termux-backup/lib/segment_manager.py --quick'
-alias stage5='bash $HOME/.shortcuts/transfer-export'
+alias stage5='bash $HOME/termux-backup/lib/transfer-export'
 
 # Non-destructive regression sweep. Deliberately scoped to Stage 1.5 only
 # (tapestry + sandwich) -- Stage 1's burn path consumes real DCIM/Camera
@@ -1133,7 +1133,7 @@ esac
 # executable). The alias runs the renderer through bash, so it works
 # even when the script is not executable. Shell startup shows fastfetch
 # only; run `tools` when you want the inventory.
-alias tools='bash "$HOME/.shortcuts/tools"'
+alias tools='bash "$HOME/termux-backup/lib/tools"'
 
 
 # =============================================================================

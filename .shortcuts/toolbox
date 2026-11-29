@@ -1,0 +1,51 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# =============================================================================
+# toolbox — launcher for the rare tools
+# =============================================================================
+# SUMMARY: Rare-tools launcher: pick schedule-sync, transfer-export, clean-session, pi-check or tools from a dialog
+# GROUP: utility
+#
+# Widget declutter phase 2 (v4.4.36): the tools below are used rarely,
+# so they no longer each take a widget row. They live in lib/ and run
+# straight from the clone; toolbox is their single entry point. Pick
+# one from the radio dialog — any args given to toolbox are passed
+# through to the picked tool (e.g. `toolbox --dry-run` lands on
+# pi-check's checks-only mode). Dismissing the dialog exits quietly.
+# =============================================================================
+
+LIB="$HOME/termux-backup/lib"
+
+# label|script pairs — the labels become the radio -v values, and that
+# list is comma-separated, so labels must never contain commas.
+ITEMS=(
+    "Register nightly sync job|schedule-sync"
+    "Send Export zips to Pi or SD|transfer-export"
+    "Restart Termux session|clean-session"
+    "Diagnose Pi connection|pi-check"
+    "List all tools|tools"
+)
+
+for _cmd in termux-dialog jq; do
+    command -v "$_cmd" >/dev/null 2>&1 || { echo "x missing required command: $_cmd -- run: pkg install termux-api jq"; exit 1; }
+done
+unset _cmd
+
+labels=""
+for _item in "${ITEMS[@]}"; do
+    labels="${labels:+$labels,}${_item%%|*}"
+done
+unset _item
+
+# Announce the popup before blocking on it (same pattern as org-media):
+# in a widget run the dialog is a separate popup, and without the notice
+# the terminal looks stuck "expecting something".
+echo "  [waiting on dialog] Toolbox: pick a tool -- check the popup on your screen" >&2
+pick=$(termux-dialog radio -v "$labels" -t "Toolbox: pick a tool" | jq -r '.text // ""')
+[ -z "$pick" ] && exit 0    # dialog dismissed
+
+for _item in "${ITEMS[@]}"; do
+    if [ "${_item%%|*}" = "$pick" ]; then
+        exec bash "$LIB/${_item##*|}" "$@"
+    fi
+done
+exit 0

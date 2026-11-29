@@ -8,7 +8,7 @@ widget. This page covers what runs, on what schedule, and why
 
 ## What runs: nightly-sync
 
-`.shortcuts/nightly-sync` does the whole round trip, in this order:
+`lib/nightly-sync` does the whole round trip, in this order:
 
 1. **`sync-in`** — pull GitHub, deploy `.shortcuts/` and `.bashrc` to their
    live locations. This is the step that would have auto-fixed the stale-
@@ -54,7 +54,7 @@ installed):
 schedule-sync
 ```
 
-This registers job 1001 → `~/.shortcuts/nightly-sync`: at most once every
+This registers job 1001 → `~/termux-backup/lib/nightly-sync`: at most once every
 24h, only on unmetered network while charging, persisted across reboots.
 Re-running `schedule-sync` replaces the registration (same job id), so it
 is idempotent — safe to re-run after editing the schedule.

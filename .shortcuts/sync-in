@@ -147,6 +147,11 @@ rsync -rtv --delete "$D/.shortcuts/" "$S/"
 # unnoticed. Skips *.md docs. Since v4.4.34 .shortcuts/ holds entry
 # points only -- lib/ runs straight from the clone and state lives in
 # ~/.termux-backup-state/ -- so this glob covers everything mirrored.
+# nightly-sync left the mirror in v4.4.36: it lives at lib/nightly-sync
+# in the clone now, and termux-job-scheduler executes it directly, so
+# its exec bit gets the same explicit restore right below the loop --
+# git normally restores the 100755 blob mode on pull, but a mode-losing
+# checkout must never silently kill the nightly job.
 for _f in "$S"/*; do
     case "$_f" in
         *.md) ;;
@@ -154,6 +159,7 @@ for _f in "$S"/*; do
     esac
 done
 unset _f
+[ -f "$D/lib/nightly-sync" ] && chmod +x "$D/lib/nightly-sync"
 
 # 5. Update .bashrc if its contents differ from the repo copy.
 # mtime comparison (-nt) lies after any manual copy (the live file looks
