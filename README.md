@@ -125,7 +125,7 @@ straight from the repo clone; live state (counters, session) lives on-device in
 inventory grouped; on login the shell prints a one-line banner and only
 mentions what's new since your last session.
 
-**Pipeline** — `content-pipeline-segment-first` (session-first: pick segment, copy hashtags, manage counter) · `pipeline` (post-shoot chain: organize → zip → hashtags) · `manager` (hashtag CRUD)
+**Pipeline** — `manager` (hashtag CRUD). The chain scripts `pipeline` and `content-pipeline-segment-first` were retired in v4.4.35 (unused — the stages still run individually via the stage aliases in .bashrc)
 
 **Media** — `org-camera-album` (wrapper for org-media --camera-album: move DCIM/Camera + Edits into a new folder) · `org-media` (organize Camera/Screenshots/Downloads/Edits with filters + dry-run; no-arg = original behavior) · `org-camera-album-burn.sh` (organize into a segment + burn sequential thumbnails) · `burn_thumb.sh` (burn text labels onto video) · `tapestry` (NxN clip grid) · `sandwich` (stitch clips into one reel) · `video-utils.sh` (shared ffmpeg helpers, in lib/)
 

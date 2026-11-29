@@ -161,7 +161,6 @@ alias rssi='termux-wifi-connectioninfo | jq -r ".rssi"'
 # =============================================================================
 # PIPELINE SHORTCUTS
 # =============================================================================
-alias pipeline='bash $HOME/.shortcuts/content-pipeline'
 alias bb='bash $HOME/.shortcuts/batch-backup'
 alias bball='bash $HOME/.shortcuts/batch-backup --all'
 alias zipall='bash $HOME/.shortcuts/batch-backup --all'  # v4.4.30: clearer name for bball; both work
