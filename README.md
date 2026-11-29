@@ -116,6 +116,35 @@ version reported zero folders on the phone. The scan root is resolved
 with `readlink -f` before any `find` runs
 ([docs/debugging.md](docs/debugging.md)).
 
+## Layout after the declutter (v4.4.32–v4.4.35)
+
+Four releases in November 2026 reorganized where everything lives, so the
+Termux widget list is entry points only:
+
+- **`.shortcuts/` = widget entry points only** (20 files). Everything in
+  this folder renders as a widget row, so nothing else lives here — no
+  libraries, no state, no docs.
+- **Shared code in `lib/`** — `video-utils.sh`, `merge-counters`,
+  `segment_manager.py`, `seg_alias.py`. On the phone the scripts reference
+  it at `$HOME/termux-backup/lib/`, straight from the git clone; sync-in's
+  pull keeps it fresh, no mirror step.
+- **Live state is phone-local** in `~/.termux-backup-state/` —
+  `session.json`, `week_recap_state.json`, nightly-sync logs, the pi-check
+  probe. The episode counters' repo home is `state/segments_data.json`;
+  sync-in and backup-all copy it across the boundary with max-wins merges,
+  so counters only ever increase.
+- **`org-camera-album` is a thin wrapper** for `org-media --camera-album`
+  (sweep Camera + Edits into a new folder). Other scopes go through
+  `org-media --source` (`camera`, `screenshots`, `downloads`, `edits`,
+  comma-separated for multi-source).
+- **Retired, recoverable from git history:** `legacy/` (v4.4.32), the
+  standalone `org-camera-album` script (v4.4.33), and the chain scripts
+  `pipeline` + `content-pipeline-segment-first` (v4.4.35, unused — the
+  stages still run individually). The `mkshot`/`mkshot_burn` helpers
+  survive as `.bashrc` functions (aliases `mks`/`mksb`).
+
+Version-by-version detail: [docs/changelog.md](docs/changelog.md).
+
 ## Tools
 
 Widget entry points live in `.shortcuts/` (Termux:Widget-ready) and self-describe
