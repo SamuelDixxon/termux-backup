@@ -80,7 +80,7 @@ export PATH="/data/data/com.termux/files/usr/bin:$PATH"
 set -eo pipefail
 
 # -- Configuration -------------------------------------------------------------
-SHARED="$HOME/storage/shared"          # FUSE-mounted Android shared storage
+SHARED="$(readlink -f "$HOME/storage/shared")"  # resolve the symlink once: GNU find will not descend into a symlinked root, so every find "$SHARED" below returned 0 folders (same fix as clean-storage v4.4.27)
 EXPORT="$SHARED/Export"                # Canonical zip output location
 DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
 HOT_THRESHOLD=50                       # counter >= this = "hot" segment
