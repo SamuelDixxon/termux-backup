@@ -151,6 +151,27 @@ done
 LABEL_PREFIX="$(echo "${SEGMENT_NAME:0:1}" | tr '[:lower:]' '[:upper:]')${SEGMENT_NAME:1}"
 PROCESSED=0
 
+# FIFO burn order: oldest clip first, dated from inside the file
+# (ffprobe creation_time -- the same probe week-recap uses), falling back
+# to the file's mtime when a clip carries no creation_time. This replaces
+# the old alphabetical sort -z, which only matched chronology for
+# camera-style timestamp filenames and scrambled everything else (e.g.
+# rendered clips with descriptive names). creation_time is stored in UTC,
+# but the sort compares epoch seconds to epoch seconds, so the timezone
+# never affects the order.
+SORTED_FILES=()
+while IFS= read -r -d '' rec; do
+    SORTED_FILES+=("${rec#*$'\t'}")
+done < <(
+  while IFS= read -r -d '' f; do
+      ct=$(ffprobe -v quiet -show_entries format_tags=creation_time -of csv=p=0 "$f" 2>/dev/null | head -n 1)
+      secs=""
+      [ -n "$ct" ] && secs=$(date -d "$ct" +%s 2>/dev/null)
+      [ -z "$secs" ] && secs=$(stat -c %Y "$f" 2>/dev/null || echo 0)
+      printf '%s\t%s\0' "$secs" "$f"
+  done < <(find "$TARGET_PATH" -maxdepth 1 -type f ! -name '.*' ! -iname '*_labeled.*' \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.3gp' -o -iname '*.webm' -o -iname '*.mkv' \) -print0) | sort -z -n
+)
+
 # THE ACCUMULATION FIX: this loop rescans the whole TARGET_PATH folder
 # every run (needed, since new files can be added between runs). Without
 # relocating successfully-burned originals afterward, every re-run would
@@ -161,7 +182,7 @@ PROCESSED=0
 # things get overwritten": every re-run re-burned every old clip too,
 # re-incrementing the counter and overwriting each _labeled output with a
 # new (wrong) label number, every single time.
-while IFS= read -r -d '' f; do
+for f in "${SORTED_FILES[@]}"; do
     COUNTER=$((COUNTER + 1))
     LABEL="${LABEL_PREFIX} ${COUNTER}"
     base=$(basename "$f" | sed 's/\.[^.]*$//')
@@ -181,8 +202,8 @@ while IFS= read -r -d '' f; do
     else
         echo "burn failed on $(basename "$f") -- skipping this one, counter rolled back, continuing"
         COUNTER=$((COUNTER - 1))
-    fi 
-done < <(find "$TARGET_PATH" -maxdepth 1 -type f ! -name '.*' ! -iname '*_labeled.*' \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.3gp' -o -iname '*.webm' -o -iname '*.mkv' \) -print0 | sort -z)
+    fi
+done
 
 # Update segments_data.json counter in place -- write to temp then mv,
 # so a failed jq run can't leave the schema half-written.
