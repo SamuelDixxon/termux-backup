@@ -84,6 +84,7 @@ SHARED="$(readlink -f "$HOME/storage/shared")"  # resolve the symlink once: GNU 
 EXPORT="$SHARED/Export"                # Canonical zip output location
 DATA_FILE="$HOME/.termux-backup-state/segments_data.json"
 HOT_THRESHOLD=50                       # counter >= this = "hot" segment
+SIZE_THRESHOLD_MB="${BB_SIZE_THRESHOLD_MB:-10240}"  # picker mode: prompt to add unselected folders at/over this size (default 10 GB)
 MERGE_SCRATCH="/data/data/com.termux/files/home/.cache/batch-backup-merge"
 ZIP_BIN="/data/data/com.termux/files/usr/bin/zip"
 
@@ -696,6 +697,42 @@ esac
 # Deduplicate TARGETS and remove any blank entries
 if [ "${#TARGETS[@]}" -gt 0 ]; then
     mapfile -t TARGETS < <(printf '%s\n' "${TARGETS[@]}" | grep -v '^$' | sort -u)
+fi
+
+# =============================================================================
+# SIZE SWEEP (picker mode only)
+# =============================================================================
+# Big folders are the ones that hurt to lose and the easiest to miss in the
+# checkbox list. Any folder NOT picked that is at/over SIZE_THRESHOLD_MB gets
+# a yes/no prompt; Yes adds it to the zip list.
+if [ "$MODE" = "--interactive" ] && [ "${#AVAILABLE[@]}" -gt 0 ]; then
+    info "Checking unselected folders against the size threshold..."
+    for f in "${AVAILABLE[@]}"; do
+        already=0
+        for t in "${TARGETS[@]}"; do
+            if [ "$t" = "$f" ]; then already=1; break; fi
+        done
+        [ "$already" -eq 1 ] && continue
+        size_kb=$(du -s "$SHARED/$f" 2>/dev/null | cut -f1) || continue
+        [ -z "$size_kb" ] && continue
+        size_mb=$(( size_kb / 1024 ))
+        if [ "$size_mb" -ge "$SIZE_THRESHOLD_MB" ]; then
+            size_gb=$(awk -v m="$size_mb" 'BEGIN{printf "%.1f", m/1024}')
+            thresh_gb=$(awk -v m="$SIZE_THRESHOLD_MB" 'BEGIN{printf "%g", m/1024}')
+            ans=$(termux-dialog confirm -t "$f is ${size_gb} GB, over the ${thresh_gb} GB threshold. Back it up too?" 2>/dev/null) || ans=""
+            ans_code=$(echo "$ans" | jq -r '.code // -2' 2>/dev/null) || ans_code="-2"
+            ans_text=$(echo "$ans" | jq -r '.text // ""' 2>/dev/null) || ans_text=""
+            if [ "$ans_text" = "yes" ] && [ "$ans_code" != "-2" ]; then
+                TARGETS+=("$f")
+                ok "$f added (${size_gb} GB)"
+            else
+                info "$f skipped (${size_gb} GB)"
+            fi
+        fi
+    done
+    if [ "${#TARGETS[@]}" -gt 0 ]; then
+        mapfile -t TARGETS < <(printf '%s\n' "${TARGETS[@]}" | grep -v '^$' | sort -u)
+    fi
 fi
 
 # =============================================================================
