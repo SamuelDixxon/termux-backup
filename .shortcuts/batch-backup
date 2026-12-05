@@ -613,26 +613,47 @@ case "$MODE" in
 
         # -- Parse dialog response --------------------------------------------
         # termux-dialog checkbox returns different JSON structures depending
-        # on termux-api version and Samsung OneUI version. We try all known
-        # field names in order:
+        # on termux-api version and Samsung OneUI version:
         #
-        #   Case A: .index field  "0,2,4"      (standard termux-api)
-        #   Case B: .values field ["a","b"]    (newer termux-api on Samsung)
-        #   Case C: .text field   "label1,label2" (older OneUI fallback)
+        #   Case B: .values [{"index":2,"text":"climb"},...] -- the actual
+        #           selection, one entry per ticked item. Checked FIRST.
+        #   Case A: .index "0,2,4" -- legacy top-level index list. Only used
+        #           when the response has NO .values: newer termux-api also
+        #           sends a top-level "index" that is NOT the selection
+        #           (Flip, 2026-12-04: {"code":-1,"text":"[c]","index":17,
+        #           "values":[{"index":2,"text":"c"}]} -- 17 for a 3-item
+        #           list). Trusting it zipped the wrong folder every time.
+        #   Case C: .text "label1,label2" or "[label1, label2]" (fallback)
         #
         # Debug: to see exactly what YOUR device returns, run:
-        #   termux-dialog checkbox -t "test" -v "a,b,c"
-        #   select items, confirm, and paste the JSON output here
+        #   termux-dialog checkbox -t "test" -v "a,b,c" | termux-clipboard-set
+        #   select items, confirm, and paste the JSON here
 
         # Print raw response to stderr for debugging (remove # to enable)
         # echo "DEBUG: $SELECTED_JSON" >&2
 
+        VALUES_COUNT=$(echo "$SELECTED_JSON" | jq -r 'if .values then (.values | length) else 0 end' 2>/dev/null)
         INDICES_RAW=$(echo "$SELECTED_JSON" | jq -r '.index // ""' 2>/dev/null)
-        VALUES_RAW=$(echo "$SELECTED_JSON" | jq -r 'if .values then .values[].text else empty end' 2>/dev/null)
         TEXT_RAW=$(echo "$SELECTED_JSON" | jq -r '.text // ""' 2>/dev/null)
 
-        if [ -n "$INDICES_RAW" ] && [ "$INDICES_RAW" != "null" ]; then
-            # -- Case A: index field -------------------------------------------
+        if [ "${VALUES_COUNT:-0}" -gt 0 ] 2>/dev/null; then
+            # -- Case B: values array (Samsung OneUI / Z Flip7) ----------------
+            # Use each entry's own index into AVAILABLE; fall back to the
+            # annotation-stripped text ("pistol (738x) [zipped]" -> "pistol").
+            while IFS=$'\t' read -r v_idx v_text; do
+                if [[ "$v_idx" =~ ^[0-9]+$ ]] && [ "$v_idx" -lt "${#AVAILABLE[@]}" ]; then
+                    TARGETS+=("${AVAILABLE[$v_idx]}")
+                else
+                    bare="${v_text% (*}"
+                    bare="${bare% [zipped]}"
+                    bare="${bare#"${bare%%[! ]*}"}"
+                    bare="${bare%"${bare##*[! ]}"}"
+                    [ -n "$bare" ] && TARGETS+=("$bare")
+                fi
+            done < <(echo "$SELECTED_JSON" | jq -r '.values[] | "\(.index)\t\(.text)"' 2>/dev/null)
+
+        elif [ -n "$INDICES_RAW" ] && [ "$INDICES_RAW" != "null" ]; then
+            # -- Case A: legacy top-level index field (no .values present) -----
             IFS=',' read -ra IDX_ARR <<< "$INDICES_RAW"
             for idx in "${IDX_ARR[@]}"; do
                 idx="${idx// /}"
@@ -641,34 +662,28 @@ case "$MODE" in
                 fi
             done
 
-        elif [ -n "$VALUES_RAW" ]; then
-            # -- Case B: values array (Samsung OneUI / ZFlip7 confirmed) -------
-            # Samsung termux-api returns:
-            #   {"code":-1,"values":[{"index":2,"text":"climb"},...]}
-            # jq extracts .values[].text giving bare folder names, one per line.
-            # No annotation stripping needed -- .text contains the raw label
-            # without the (371x) or [zipped] suffixes we added to AVAILABLE_LABELS.
-            # Wait -- actually the label DOES include annotations since that is
-            # what was passed to -v. So we need to strip them here too.
-            while IFS= read -r val; do
-                # val may be "pistol (371x) [zipped]" or just "climb"
-                # Strip counter: everything from " (" onward
-                bare="${val% (*}"
-                # Strip zipped marker
-                bare="${bare% [zipped]}"
-                # Trim whitespace
-                bare="${bare#"${bare%%[! ]*}"}"
-                bare="${bare%"${bare##*[! ]}"}"
-                [ -n "$bare" ] && TARGETS+=("$bare")
-            done <<< "$VALUES_RAW"
-
         elif [ -n "$TEXT_RAW" ] && [ "$TEXT_RAW" != "null" ]; then
-            # -- Case C: text field (older OneUI fallback) ---------------------
-            # .text contains comma-separated selected labels as a single string.
-            IFS=',' read -ra TEXT_ARR <<< "$TEXT_RAW"
+            # -- Case C: text field (fallback) ---------------------------------
+            # .text may be "label1,label2" or the newer bracketed
+            # "[label1, label2]". Strip brackets, split on commas, and match
+            # bare folder names first, then the annotated labels.
+            TEXT_CLEAN="$TEXT_RAW"
+            TEXT_CLEAN="${TEXT_CLEAN#[}"
+            TEXT_CLEAN="${TEXT_CLEAN%]}"
+            IFS=',' read -ra TEXT_ARR <<< "$TEXT_CLEAN"
             for sel_text in "${TEXT_ARR[@]}"; do
                 sel_text="${sel_text#"${sel_text%%[! ]*}"}"
                 sel_text="${sel_text%"${sel_text##*[! ]}"}"
+                [ -z "$sel_text" ] && continue
+                matched=0
+                for i in "${!AVAILABLE[@]}"; do
+                    if [ "${AVAILABLE[$i]}" = "$sel_text" ]; then
+                        TARGETS+=("${AVAILABLE[$i]}")
+                        matched=1
+                        break
+                    fi
+                done
+                [ "$matched" -eq 1 ] && continue
                 for i in "${!AVAILABLE_LABELS[@]}"; do
                     lbl="${AVAILABLE_LABELS[$i]}"
                     lbl="${lbl#"${lbl%%[! ]*}"}"
@@ -781,12 +796,23 @@ echo ""
 # under set -e). Without || true, set -e would kill the script after the
 # first successful zip when PASS increments from 0 to 1.
 
-PASS=0; FAIL=0
+PASS=0; FAIL=0; SKIPN=0
 declare -a FAILED_FOLDERS=()
+declare -a SKIPPED_FOLDERS=()
 
 for folder in "${TARGETS[@]}"; do
     [ -z "$folder" ] && continue
     echo -e "\n${GRAY}  Processing: ${folder}${RESET}"
+    # Empty folders: z_backup skips them but returns 0, which used to count
+    # as a success in the summary. Count them as skipped instead.
+    empty_src="$SHARED/$folder"
+    [ -d "$empty_src" ] || empty_src="$SHARED/DCIM/$folder"
+    if [ -d "$empty_src" ] && [ -z "$(ls -A "$empty_src" 2>/dev/null)" ]; then
+        echo -e "  ${YELLOW}! SKIPPED: '$folder' is empty${RESET}"
+        SKIPPED_FOLDERS+=("$folder")
+        ((SKIPN++)) || true
+        continue
+    fi
     if zip_with_merge "$folder"; then
         ((PASS++)) || true
     else
@@ -802,6 +828,10 @@ done
 echo ""
 header "Summary"
 echo -e "  ${GREEN}v Succeeded: ${PASS}${RESET}"
+if [ "$SKIPN" -gt 0 ]; then
+    echo -e "  ${YELLOW}! Skipped:   ${SKIPN}${RESET}"
+    for f in "${SKIPPED_FOLDERS[@]}"; do indent "-> $f"; done
+fi
 if [ "$FAIL" -gt 0 ]; then
     echo -e "  ${RED}x Failed:    ${FAIL}${RESET}"
     for f in "${FAILED_FOLDERS[@]}"; do indent "-> $f"; done
