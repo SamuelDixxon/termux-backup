@@ -5,7 +5,7 @@
       "name": "climb",
       "short_desc": "rock climbing",
       "full_desc": "rock climbing",
-      "counter": 299,
+      "counter": 311,
       "hashtags": [
         "#boulder",
         "#climb",
@@ -17,7 +17,7 @@
       "name": "skip",
       "short_desc": "jumprope workout",
       "full_desc": "jumprope",
-      "counter": 112,
+      "counter": 116,
       "hashtags": [
         "#jumprope",
         "#skip",
@@ -41,7 +41,7 @@
       "name": "m",
       "short_desc": "ppl workout",
       "full_desc": "general workout push pull legs split",
-      "counter": 173,
+      "counter": 174,
       "hashtags": [
         "#pushpulllegs",
         "#workout",
@@ -237,7 +237,7 @@
       "name": "pistol",
       "short_desc": "pistol squats",
       "full_desc": "pistol squats",
-      "counter": 735,
+      "counter": 749,
       "hashtags": [
         "#squats",
         "#pistolsquats",
@@ -357,7 +357,7 @@
       "name": "integral",
       "short_desc": "practice solving integrals at integral.com",
       "full_desc": "integral practice post college and learning techniques",
-      "counter": 41,
+      "counter": 7,
       "hashtags": [
         "#integral",
         "#math",
