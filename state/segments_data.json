@@ -5,7 +5,7 @@
       "name": "climb",
       "short_desc": "rock climbing",
       "full_desc": "rock climbing",
-      "counter": 322,
+      "counter": 777,
       "hashtags": [
         "#boulder",
         "#climb",
@@ -17,7 +17,7 @@
       "name": "skip",
       "short_desc": "jumprope workout",
       "full_desc": "jumprope",
-      "counter": 117,
+      "counter": 118,
       "hashtags": [
         "#jumprope",
         "#skip",
@@ -29,7 +29,7 @@
       "name": "piano",
       "short_desc": "piano playing",
       "full_desc": "piano",
-      "counter": 9,
+      "counter": 10,
       "hashtags": [
         "#piano",
         "#music",
@@ -237,7 +237,7 @@
       "name": "pistol",
       "short_desc": "pistol squats",
       "full_desc": "pistol squats",
-      "counter": 775,
+      "counter": 783,
       "hashtags": [
         "#squats",
         "#pistolsquats",
@@ -357,7 +357,7 @@
       "name": "integral",
       "short_desc": "practice solving integrals at integral.com",
       "full_desc": "integral practice post college and learning techniques",
-      "counter": 20,
+      "counter": 21,
       "hashtags": [
         "#integral",
         "#math",
