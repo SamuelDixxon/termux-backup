@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# SUMMARY: Copy Export/ to SD card (USB) or Raspberry Pi (rsync over SSH)
+# SUMMARY: Copy Export/ to SD card (USB) or Raspberry Pi (rsync over SSH); --pi = unattended nightly mode
 # GROUP: backup
 # transfer-export — copy ~/storage/shared/Export to an SD card or Raspberry Pi
 #
@@ -29,13 +29,89 @@
 # ══ CONFIG — edit these once ══════════════════════════════════════════════════
 PI_USER="sdixon3090"                 # Pi username (proven 2026-12-13)
 PI_IP="192.168.1.238"                # Pi LAN IP that day -- DHCP, may change
-PI_DEST="/media/sdixon3090/SSD-PUT/termux-backup/Export"  # exFAT SSD, exact wireless destination
+PI_MOUNT="/media/sdixon3090/SSD-PUT"  # exFAT SSD mountpoint on the Pi
+PI_DEST="$PI_MOUNT/termux-backup/Export"  # exact wireless destination
 FTP_PORT=21
 SSH_PORT=22
 SD_LABELS=("SD1-fitness" "SD2-code" "SD3-investing" "SD4-misc")
 # ═════════════════════════════════════════════════════════════════════════════
 
 EXPORT_DIR="$HOME/storage/shared/Export"
+
+
+# ── Unattended Pi mode (--pi): nightly-sync step 3 ───────────────────────────
+# No prompts, no FTP fallback, never --delete, zips only.
+# Exit 0: transferred, no zips, or Pi unreachable (away from home: quiet skip).
+# Exit 1: Pi reachable but SSD unmounted / auth broken / rsync failed.
+# PI_IP is one config line, so a future Tailscale name/IP swaps in here only.
+run_pi_unattended() {
+    if [ ! -d "$EXPORT_DIR" ]; then
+        echo "Pi backup skipped: no Export directory ($EXPORT_DIR)"
+        return 0
+    fi
+    local zip_count
+    zip_count=$(find "$EXPORT_DIR" -maxdepth 1 -name "*.zip" | wc -l)
+    if [ "$zip_count" -eq 0 ]; then
+        echo "Pi backup skipped: no zips in Export"
+        return 0
+    fi
+    echo "Pi backup: $zip_count zip(s) in Export -> ${PI_USER}@${PI_IP}:${PI_DEST}"
+    # One SSH probe: mountpoint check BEFORE mkdir, so an unmounted SSD
+    # never turns into a fake destination on the Pi root filesystem.
+    local probe_out probe_code
+    probe_out=$(ssh -o ConnectTimeout=5 -o BatchMode=yes \
+        -o StrictHostKeyChecking=accept-new -p "$SSH_PORT" \
+        "${PI_USER}@${PI_IP}" \
+        "mountpoint -q '$PI_MOUNT' && mkdir -p '$PI_DEST'" 2>&1)
+    probe_code=$?
+    if [ $probe_code -ne 0 ]; then
+        case "$probe_out" in
+            *"Permission denied"*)
+                echo "Pi backup FAILED: SSH auth rejected by ${PI_USER}@${PI_IP} (key broken?)"
+                [ -n "$probe_out" ] && echo "$probe_out"
+                return 1 ;;
+        esac
+        if [ $probe_code -eq 255 ]; then
+            echo "Pi backup skipped: Pi unreachable at ${PI_IP} (away from home, Pi off, or IP changed)"
+            return 0
+        fi
+        echo "Pi backup FAILED: Pi reachable but SSD not mounted at $PI_MOUNT"
+        [ -n "$probe_out" ] && echo "$probe_out"
+        return 1
+    fi
+    # Incremental: rsync sends only new/changed zips. No -z (video zips),
+    # no -a permission/owner preservation (exFAT), -t keeps times,
+    # --modify-window=2 tolerates exFAT timestamp rounding, --partial
+    # resumes a dropped transfer. Never --delete.
+    rsync -rtv --partial --modify-window=2 \
+          --include='*.zip' --exclude='*' \
+          -e "ssh -p $SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAliveCountMax=4" \
+          "$EXPORT_DIR/" \
+          "${PI_USER}@${PI_IP}:${PI_DEST}/"
+    local rsync_code=$?
+    if [ $rsync_code -ne 0 ]; then
+        echo "Pi backup FAILED: rsync exit $rsync_code (partial files kept for resume)"
+        return 1
+    fi
+    echo "Pi backup OK: Export zips synced to ${PI_USER}@${PI_IP}:${PI_DEST}"
+    return 0
+}
+
+if [ $# -gt 0 ]; then
+    if [ $# -eq 1 ] && [ "$1" = "--pi" ]; then
+        run_pi_unattended
+        exit $?
+    elif [ $# -eq 1 ] && { [ "$1" = "--help" ] || [ "$1" = "-h" ]; }; then
+        echo "Usage: transfer-export [--pi]"
+        echo "  (no args)  interactive: wired SD card or wireless Pi"
+        echo "  --pi       unattended Pi backup for nightly-sync (no prompts)"
+        exit 0
+    else
+        echo "x Unknown argument(s): $*" >&2
+        echo "Usage: transfer-export [--pi]" >&2
+        exit 2
+    fi
+fi
 
 # ── ANSI palette ──────────────────────────────────────────────────────────────
 BOLD="\033[1m"; RESET="\033[0m"; GREEN="\033[32m"; YELLOW="\033[33m"

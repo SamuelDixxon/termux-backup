@@ -83,6 +83,36 @@ structurally impossible rather than resolved after the fact:
   with the higher episode counter winning; anything else refuses and asks
   a human.
 
+## Nightly sync + Pi backup
+
+`nightly-sync` runs at most once a day when the phone is on unmetered
+network and charging (`schedule-sync` registers it with
+`termux-job-scheduler`). After the GitHub round trip it incrementally
+backs up Export zips to a Raspberry Pi SSD over SSH — most nights that
+is just the new zips, and away from home it skips quietly.
+
+```mermaid
+flowchart TD
+    A["termux-job-scheduler<br/>unmetered network + charging"] --> B["1/3 sync-in"]
+    B <--> C[("GitHub repo")]
+    B --> D["2/3 backup-all"]
+    D --> C
+    D --> E{"3/3 Pi reachable<br/>over SSH?"}
+    E -- "no (away / Pi off)" --> F["Quiet skip, logged"]
+    E -- yes --> G{"SSD mounted<br/>on the Pi?"}
+    G -- no --> H["Log + notification"]
+    G -- yes --> I["Incremental rsync of Export zips<br/>to Pi SSD termux-backup/Export"]
+    I -- failure --> H
+    I -- success --> J["Done, logged"]
+```
+
+Details: [docs/scheduling.md](docs/scheduling.md). Manual test at home:
+`bash ~/termux-backup/lib/transfer-export --pi` (deploy with `sync-in`
+first). The Pi address is one config line in `lib/transfer-export`; a
+DHCP address can change after a reboot, so a router reservation helps.
+Tailscale could later replace the LAN address for uploads from other
+networks — not implemented.
+
 ## Storage cleanup
 
 Burning a label keeps the original clip in `<segment>/.burned_originals/`

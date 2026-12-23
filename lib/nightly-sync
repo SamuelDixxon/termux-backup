@@ -1,7 +1,9 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # =============================================================================
-# nightly-sync — scheduled round trip: sync-in (GitHub -> phone), then
-# backup-all (phone -> GitHub). Meant to be registered with
+# nightly-sync — scheduled round trip: sync-in (GitHub -> phone),
+# backup-all (phone -> GitHub), then an incremental Pi SSD backup of
+# Export zips (transfer-export --pi; quietly skipped away from home).
+# Meant to be registered with
 # termux-job-scheduler via `schedule-sync`; see docs/scheduling.md.
 #
 # Safe unattended: backup-all refuses real conflicts instead of guessing,
@@ -9,7 +11,7 @@
 # Invokes both steps via `bash` explicitly so a lost exec bit (see the
 # 2026-10-12 banner/widget incident) can never silently skip the run.
 # =============================================================================
-# SUMMARY: Scheduled sync round trip: sync-in then backup-all, with logging + failure alerts
+# SUMMARY: Scheduled round trip: sync-in, backup-all, then Pi SSD backup, with logging + failure alerts
 # GROUP: backup
 set -uo pipefail
 
@@ -27,7 +29,7 @@ notify() { # $1 = step that failed
 {
     echo "=== nightly-sync $(date '+%F %T %Z') ==="
 
-    echo "--- 1/2 sync-in (GitHub -> phone) ---"
+    echo "--- 1/3 sync-in (GitHub -> phone) ---"
     if bash "$HOME/.shortcuts/sync-in"; then
         echo "sync-in OK"
     else
@@ -37,13 +39,23 @@ notify() { # $1 = step that failed
         exit 1
     fi
 
-    echo "--- 2/2 backup-all (phone -> GitHub) ---"
+    echo "--- 2/3 backup-all (phone -> GitHub) ---"
     if bash "$HOME/.shortcuts/backup-all"; then
         echo "backup-all OK"
     else
         code=$?
         echo "backup-all FAILED (exit $code)"
         notify "backup-all"
+        exit 1
+    fi
+
+    echo "--- 3/3 Pi backup (Export zips -> Pi SSD) ---"
+    if bash "$HOME/termux-backup/lib/transfer-export" --pi; then
+        echo "Pi backup OK"
+    else
+        code=$?
+        echo "Pi backup FAILED (exit $code)"
+        notify "Pi backup"
         exit 1
     fi
 
