@@ -108,10 +108,26 @@ flowchart TD
 
 Details: [docs/scheduling.md](docs/scheduling.md). Manual test at home:
 `bash ~/termux-backup/lib/transfer-export --pi` (deploy with `sync-in`
-first). The Pi address is one config line in `lib/transfer-export`; a
-DHCP address can change after a reboot, so a router reservation helps.
-Tailscale could later replace the LAN address for uploads from other
-networks — not implemented.
+first). The Pi address is one config line in `lib/transfer-export`.
+
+### Potential improvements
+
+Not implemented, roughly in priority order:
+
+1. **Stable Pi address** — router DHCP reservation, or mDNS/stable
+   hostname, so the configured address survives reboots.
+2. **Tailscale transport** — replace the LAN address so uploads work
+   from other networks, not only at home.
+3. **Auto-zip before the Pi step** — zip hot/changed segments first;
+   today only zips already in Export/ sync.
+4. **Retention policy for old dated zips** on the SSD — decide what to
+   keep before any pruning; never auto-delete without an explicit policy.
+5. **Hash manifest / periodic verification** on the Pi, so silent
+   corruption is caught instead of assumed away.
+6. **SSD free-space/health alert** before a full or failing drive turns
+   into a failed backup.
+7. **Second phone setup** — SSH key and config so the other phone can
+   back up to the Pi too.
 
 ## Storage cleanup
 
