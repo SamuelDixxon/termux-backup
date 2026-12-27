@@ -5,7 +5,7 @@
       "name": "climb",
       "short_desc": "rock climbing",
       "full_desc": "rock climbing",
-      "counter": 777,
+      "counter": 328,
       "hashtags": [
         "#boulder",
         "#climb",
@@ -191,20 +191,6 @@
       ]
     },
     {
-      "id": 15,
-      "name": "cisco",
-      "short_desc": "1v1 basketball",
-      "full_desc": "1 on 1 with my coworker francisco",
-      "counter": 7,
-      "hashtags": [
-        "#basketball",
-        "#1on1",
-        "#hoops",
-        "#coworker",
-        "#parkinggarage"
-      ]
-    },
-    {
       "id": 16,
       "name": "ball",
       "short_desc": "basketball plays",
@@ -237,7 +223,7 @@
       "name": "pistol",
       "short_desc": "pistol squats",
       "full_desc": "pistol squats",
-      "counter": 783,
+      "counter": 794,
       "hashtags": [
         "#squats",
         "#pistolsquats",
@@ -395,7 +381,7 @@
       "name": "grip",
       "short_desc": "training gri0 ability",
       "full_desc": "type stuffs with grip strength, similar to climb",
-      "counter": 23,
+      "counter": 24,
       "hashtags": [
         "#gripstrength",
         "#hold",
@@ -414,6 +400,19 @@
         "#lift",
         "#exercise",
         "#create"
+      ]
+    },
+    {
+      "id": 36,
+      "name": "dip",
+      "short_desc": "dips chest body weight exercise",
+      "full_desc": "dips chest body weight exercise",
+      "counter": 2,
+      "hashtags": [
+        "#dips",
+        "#calisthenics",
+        "#chest",
+        "#exercise"
       ]
     }
   ]
