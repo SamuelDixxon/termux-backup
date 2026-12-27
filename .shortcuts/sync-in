@@ -160,6 +160,7 @@ for _f in "$S"/*; do
 done
 unset _f
 [ -f "$D/lib/nightly-sync" ] && chmod +x "$D/lib/nightly-sync"
+[ -f "$D/lib/skip-count.py" ] && chmod +x "$D/lib/skip-count.py"
 
 # 5. Update .bashrc if its contents differ from the repo copy.
 # mtime comparison (-nt) lies after any manual copy (the live file looks

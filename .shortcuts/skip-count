@@ -1,0 +1,97 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# SUMMARY: Count skip reps in a clip (video+audio), confirm, burn live counter
+# GROUP: media
+# skip-count widget entry (v4.4.45). Engine: lib/skip-count.py.
+# Flow: pick newest skip/Camera clip -> count -> confirm/edit/cancel ->
+# optional burn -> ledger (~/.termux-backup-state/skip_reps.json, dedupe
+# by clip SHA-256). Episode counter in segments_data.json is untouched.
+# Cancel writes nothing. Deps: pkg install python ffmpeg python-numpy
+set -u
+REPO="$HOME/termux-backup"
+ENGINE="$REPO/lib/skip-count.py"
+STATE="$HOME/.termux-backup-state"
+LEDGER="$STATE/skip_reps.json"
+mkdir -p "$STATE"
+toast() { termux-toast "$1" 2>/dev/null || echo "$1"; }
+
+command -v python3 >/dev/null || { toast "Install: pkg install python ffmpeg python-numpy"; exit 1; }
+[ -f "$ENGINE" ] || { toast "skip-count.py missing - run sync-in"; exit 1; }
+
+# --- pick clip: newest videos in skip folder, then Camera -----------------
+CLIPS=()
+for d in "$HOME/storage/shared/skip" "$HOME/storage/shared/DCIM/Camera"; do
+  [ -d "$d" ] || continue
+  while IFS= read -r f; do CLIPS+=("$f"); done < <(
+    find "$d" -maxdepth 1 -type f \( -iname '*.mp4' -o -iname '*.mov' \) \
+      -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -8 | cut -d' ' -f2-)
+  [ "${#CLIPS[@]}" -gt 0 ] && break
+done
+[ "${#CLIPS[@]}" -gt 0 ] || { toast "No skip/Camera clips found"; exit 1; }
+
+LABELS=""
+for f in "${CLIPS[@]}"; do
+  b=$(basename "$f"); b=${b//,/ }          # dialog -v is comma-separated
+  LABELS="${LABELS:+$LABELS,}$b"
+done
+RESP=$(termux-dialog radio -t "Count reps in which clip" -v "$LABELS" 2>/dev/null)
+read -r IDX _ <<< "$(printf '%s' "$RESP" | python3 "$ENGINE" --parse-dialog)"
+[ -n "${IDX:-}" ] || { toast "Cancelled"; exit 0; }
+CLIP="${CLIPS[$IDX]}"
+
+# --- count -----------------------------------------------------------------
+TMP=$(mktemp "$STATE/skip-count-XXXXXX.json")
+trap 'rm -f "$TMP"' EXIT
+toast "Counting reps..."
+if ! python3 "$ENGINE" "$CLIP" --json "$TMP" > "$TMP.out"; then
+  toast "Count failed - see terminal"; cat "$TMP.out"; exit 1
+fi
+read -r VIDEO AUDIO FUSED CONF CAD <<< "$(python3 - "$TMP" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["proposed_total"],
+      d["audio_channel"].get("audio_peak_count_active", "-"),
+      d["fusion"]["fused_total_estimate"], d["confidence_label"],
+      d.get("cadence_reps_per_min") or "-")
+PY
+)"
+
+# --- confirm / edit / cancel ------------------------------------------------
+RESP=$(termux-dialog radio \
+  -t "Video $VIDEO Audio $AUDIO Fused $FUSED ($CONF, $CAD/min)" \
+  -v "Accept $FUSED,Edit total,Cancel" 2>/dev/null)
+read -r IDX _ <<< "$(printf '%s' "$RESP" | python3 "$ENGINE" --parse-dialog)"
+case "${IDX:-2}" in
+  0) CONFIRMED="$FUSED" ;;
+  1) RESP=$(termux-dialog text -t "Correct total reps" 2>/dev/null)
+     CONFIRMED=$(printf '%s' "$RESP" | python3 -c \
+       'import json,sys; print(json.load(sys.stdin).get("text",""))' 2>/dev/null)
+     case "$CONFIRMED" in ''|*[!0-9]*) toast "Cancelled"; exit 0;; esac ;;
+  *) toast "Cancelled - nothing written"; exit 0 ;;
+esac
+
+# --- burn choice -------------------------------------------------------------
+RESP=$(termux-dialog radio -t "Burn counter into video" \
+  -v "Live counter,Final total only,No burn" 2>/dev/null)
+read -r IDX _ <<< "$(printf '%s' "$RESP" | python3 "$ENGINE" --parse-dialog)"
+BURN_ARGS=()
+case "${IDX:-2}" in
+  0) STYLE=both ;;
+  1) STYLE=final ;;
+  *) STYLE="" ;;
+esac
+if [ -n "$STYLE" ]; then
+  base=$(basename "$CLIP"); stem="${base%.*}"; ext="${base##*.}"
+  OUT="$(dirname "$CLIP")/${stem}_reps${CONFIRMED}.${ext}"
+  BURN_ARGS=(--burn "$OUT" --burn-style "$STYLE")
+fi
+
+# --- finalize: burn + ledger (duplicate refuses both, exit 3) ---------------
+SIDECAR="${CLIP%.*}.skip.json"
+python3 "$ENGINE" "$CLIP" --from-json "$TMP" \
+  --confirmed-total "$CONFIRMED" "${BURN_ARGS[@]}" \
+  --ledger "$LEDGER" --record --json "$SIDECAR" > "$TMP.out"
+rc=$?
+if [ $rc -eq 3 ]; then toast "Already counted - ledger unchanged"; exit 0; fi
+[ $rc -eq 0 ] || { toast "Finalize failed"; cat "$TMP.out"; exit 1; }
+TOTAL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("cumulative_total","?"))' "$SIDECAR")
+toast "Skip $CONFIRMED reps recorded. Cumulative $TOTAL"
