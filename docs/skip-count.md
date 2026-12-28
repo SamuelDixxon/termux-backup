@@ -14,6 +14,18 @@ pkg install python ffmpeg python-numpy
 Then `sync-in` as usual. The widget entry is `skip-count`; the engine
 is `lib/skip-count.py` (Python + NumPy + ffmpeg, no ML model).
 
+## Experiment widget
+
+Tap **skip-experiment** to play with the engine without touching the
+ledger or episode counters: pick a recent skip/Camera clip, then a mode
+— Count only, Sweep stability, Count + JSON sidecar
+(`<clip>.skip-experiment.json`), Burn preview (live counter into a
+`*_skip-preview.mp4` copy, original untouched, never overwritten), or
+Timing run (elapsed seconds, for comparing phone CPUs). The result
+dialog shows video/audio/fused counts, cadence, confidence, and elapsed
+time; full engine output is copied to the clipboard for paste-back.
+Cancel at either picker writes nothing.
+
 ## Use
 
 Widget: tap **skip-count**, pick a recent skip/Camera clip, review

@@ -1,0 +1,119 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# SUMMARY: Experiment with skip rep counting (count/sweep/json/burn preview/timing)
+# GROUP: media
+# skip-experiment widget entry (v4.4.46). Engine: lib/skip-count.py.
+# Separate from the production skip-count confirm flow: this never writes
+# the ledger, never edits episode counters, and burn preview writes a
+# *_skip-preview.mp4 copy (original untouched, never overwritten).
+# Full engine output is copied to the clipboard for paste-back.
+# Deps: pkg install python ffmpeg python-numpy
+set -u
+REPO="${SKIP_EXPERIMENT_REPO:-$HOME/termux-backup}"
+ENGINE="${SKIP_EXPERIMENT_ENGINE:-$REPO/lib/skip-count.py}"
+SHARED="${SKIP_EXPERIMENT_SHARED:-$HOME/storage/shared}"
+STATE="${SKIP_EXPERIMENT_STATE:-$HOME/.termux-backup-state}"
+INSTALL_HINT="Install: pkg install python ffmpeg python-numpy"
+mkdir -p "$STATE" 2>/dev/null || true
+
+toast() { termux-toast "$1" 2>/dev/null || echo "$1"; }
+fail() {
+  # Loud failure: dialog when available, toast/echo otherwise.
+  if command -v termux-dialog >/dev/null 2>&1; then
+    termux-dialog radio -t "$1" -v "Done" >/dev/null 2>&1 || toast "$1"
+  else
+    toast "$1"
+  fi
+  echo "$1" >&2
+  exit 1
+}
+parse_idx() { printf '%s' "$1" | python3 "$ENGINE" --parse-dialog 2>/dev/null | cut -f1; }
+
+# --- dependency check --------------------------------------------------------
+command -v python3 >/dev/null 2>&1 || fail "python3 missing. $INSTALL_HINT"
+command -v ffmpeg  >/dev/null 2>&1 || fail "ffmpeg missing. $INSTALL_HINT"
+python3 -c 'import numpy' >/dev/null 2>&1 || fail "numpy missing. $INSTALL_HINT"
+[ -f "$ENGINE" ] || fail "skip-count.py missing - run sync-in"
+command -v termux-dialog >/dev/null 2>&1 || fail "termux-dialog missing - install Termux:API"
+
+# --- pick clip: newest videos in skip folder, then Camera --------------------
+CLIPS=()
+for d in "$SHARED/skip" "$SHARED/DCIM/Camera"; do
+  [ -d "$d" ] || continue
+  while IFS= read -r f; do CLIPS+=("$f"); done < <(
+    find "$d" -maxdepth 1 -type f \( -iname '*.mp4' -o -iname '*.mov' \) \
+      -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -8 | cut -d' ' -f2-)
+  [ "${#CLIPS[@]}" -gt 0 ] && break
+done
+[ "${#CLIPS[@]}" -gt 0 ] || fail "No skip/Camera clips found in $SHARED"
+
+LABELS=""
+for f in "${CLIPS[@]}"; do
+  b=$(basename "$f"); b=${b//,/ }          # dialog -v is comma-separated
+  LABELS="${LABELS:+$LABELS,}$b"
+done
+RESP=$(termux-dialog radio -t "Experiment on which clip" -v "$LABELS" 2>/dev/null)
+IDX=$(parse_idx "$RESP")
+[ -n "${IDX:-}" ] || { toast "Cancelled - nothing written"; exit 0; }
+CLIP="${CLIPS[$IDX]:-}"
+[ -n "$CLIP" ] && [ -f "$CLIP" ] || fail "Clip missing: ${CLIP:-unknown selection}"
+
+# --- pick experiment mode ------------------------------------------------------
+RESP=$(termux-dialog radio -t "Experiment mode" \
+  -v "Count only,Sweep stability,Count + JSON sidecar,Burn preview (no ledger),Timing run" 2>/dev/null)
+MODE=$(parse_idx "$RESP")
+[ -n "${MODE:-}" ] || { toast "Cancelled - nothing written"; exit 0; }
+
+TMP=$(mktemp "$STATE/skip-experiment-XXXXXX.json")
+trap 'rm -f "$TMP" "$TMP.out"' EXIT
+ARGS=("$CLIP" --json "$TMP")
+EXTRA_NOTE=""
+case "$MODE" in
+  0) MODE_NAME="count" ;;
+  1) MODE_NAME="sweep"; ARGS+=(--sweep) ;;
+  2) MODE_NAME="json"
+     SIDECAR="${CLIP%.*}.skip-experiment.json"
+     ARGS=("$CLIP" --json "$SIDECAR")
+     EXTRA_NOTE="Sidecar: $SIDECAR" ;;
+  3) MODE_NAME="burn-preview"
+     base=$(basename "$CLIP"); stem="${base%.*}"; ext="${base##*.}"
+     OUT="$(dirname "$CLIP")/${stem}_skip-preview.${ext}"
+     n=1
+     while [ -e "$OUT" ]; do
+       OUT="$(dirname "$CLIP")/${stem}_skip-preview-${n}.${ext}"; n=$((n+1))
+     done
+     ARGS+=(--burn "$OUT" --burn-style live)
+     EXTRA_NOTE="Preview: $OUT" ;;
+  4) MODE_NAME="timing" ;;
+  *) fail "Unknown experiment mode: $MODE" ;;
+esac
+
+# --- run ---------------------------------------------------------------------
+toast "Running skip experiment ($MODE_NAME)..."
+START=$(date +%s.%N)
+python3 "$ENGINE" "${ARGS[@]}" > "$TMP.out" 2>&1
+rc=$?
+END=$(date +%s.%N)
+ELAPSED=$(python3 -c "print(f'{$END - $START:.1f}')")
+[ $rc -eq 0 ] || fail "Experiment failed (exit $rc): $(tail -n 3 "$TMP.out" | tr '\n' ' ')"
+
+JSON_SRC="$TMP"; [ "$MODE" = "2" ] && JSON_SRC="$SIDECAR"
+read -r VIDEO AUDIO FUSED CONF CAD <<< "$(python3 - "$JSON_SRC" <<'PY' 2>/dev/null
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["proposed_total"],
+      d["audio_channel"].get("audio_peak_count_active", "-"),
+      d["fusion"]["fused_total_estimate"], d["confidence_label"],
+      d.get("cadence_reps_per_min") or "-")
+PY
+)"
+SUMMARY="Video ${VIDEO:-?} Audio ${AUDIO:-?} Fused ${FUSED:-?} (${CONF:-?}, ${CAD:-?}/min, ${ELAPSED}s)"
+[ -n "$EXTRA_NOTE" ] && SUMMARY="$SUMMARY. $EXTRA_NOTE"
+
+# Full output to clipboard for one-tap paste-back.
+{ echo "skip-experiment mode=$MODE_NAME clip=$CLIP elapsed=${ELAPSED}s"
+  echo "$SUMMARY"
+  cat "$TMP.out"
+} | termux-clipboard-set 2>/dev/null || true
+
+termux-dialog radio -t "$SUMMARY" -v "Done" >/dev/null 2>&1 || toast "$SUMMARY"
+echo "$SUMMARY"
