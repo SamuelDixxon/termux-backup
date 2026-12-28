@@ -223,7 +223,7 @@
       "name": "pistol",
       "short_desc": "pistol squats",
       "full_desc": "pistol squats",
-      "counter": 794,
+      "counter": 797,
       "hashtags": [
         "#squats",
         "#pistolsquats",
@@ -381,7 +381,7 @@
       "name": "grip",
       "short_desc": "training gri0 ability",
       "full_desc": "type stuffs with grip strength, similar to climb",
-      "counter": 24,
+      "counter": 30,
       "hashtags": [
         "#gripstrength",
         "#hold",
