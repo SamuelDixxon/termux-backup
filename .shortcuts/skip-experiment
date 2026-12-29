@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # SUMMARY: Experiment with skip rep counting (count/sweep/json/burn preview/timing)
 # GROUP: media
-# skip-experiment widget entry (v4.4.46). Engine: lib/skip-count.py.
+# skip-experiment widget entry (v4.4.47). Engine: lib/skip-count.py.
 # Separate from the production skip-count confirm flow: this never writes
 # the ledger, never edits episode counters, and burn preview writes a
 # *_skip-preview.mp4 copy (original untouched, never overwritten).
@@ -81,7 +81,11 @@ case "$MODE" in
      while [ -e "$OUT" ]; do
        OUT="$(dirname "$CLIP")/${stem}_skip-preview-${n}.${ext}"; n=$((n+1))
      done
-     ARGS+=(--burn "$OUT" --burn-style live)
+     RESP=$(termux-dialog radio -t "Burn preview style" \
+       -v "Live counter,F3 HUD counter" 2>/dev/null)
+     BIDX=$(parse_idx "$RESP")
+     BSTYLE=live; [ "${BIDX:-0}" = "1" ] && BSTYLE=f3
+     ARGS+=(--burn "$OUT" --burn-style "$BSTYLE")
      EXTRA_NOTE="Preview: $OUT" ;;
   4) MODE_NAME="timing" ;;
   *) fail "Unknown experiment mode: $MODE" ;;

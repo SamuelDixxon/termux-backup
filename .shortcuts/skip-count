@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # SUMMARY: Count skip reps in a clip (video+audio), confirm, burn live counter
 # GROUP: media
-# skip-count widget entry (v4.4.45). Engine: lib/skip-count.py.
+# skip-count widget entry (v4.4.47). Engine: lib/skip-count.py.
 # Flow: pick newest skip/Camera clip -> count -> confirm/edit/cancel ->
 # optional burn -> ledger (~/.termux-backup-state/skip_reps.json, dedupe
 # by clip SHA-256). Episode counter in segments_data.json is untouched.
@@ -71,12 +71,13 @@ esac
 
 # --- burn choice -------------------------------------------------------------
 RESP=$(termux-dialog radio -t "Burn counter into video" \
-  -v "Live counter,Final total only,No burn" 2>/dev/null)
+  -v "Live counter,F3 HUD counter,Final total only,No burn" 2>/dev/null)
 read -r IDX _ <<< "$(printf '%s' "$RESP" | python3 "$ENGINE" --parse-dialog)"
 BURN_ARGS=()
-case "${IDX:-2}" in
+case "${IDX:-3}" in
   0) STYLE=both ;;
-  1) STYLE=final ;;
+  1) STYLE=f3 ;;
+  2) STYLE=final ;;
   *) STYLE="" ;;
 esac
 if [ -n "$STYLE" ]; then
