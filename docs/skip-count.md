@@ -113,6 +113,131 @@ deleting a line is a clean undo.
   Double-unders count by hops: audio at ~2× video is a pass, never an
   override. Disagreement lowers confidence and routes to review.
 
+## Architecture
+
+Three files, one engine:
+
+| File | Role |
+|---|---|
+| `lib/skip-count.py` | The engine: count, fuse, burn, ledger, dialog parsing. Python + NumPy + ffmpeg subprocesses, no ML model. |
+| `.shortcuts/skip-count` | Production widget: pick clip, count, confirm/edit/cancel, burn choice, ledger record. |
+| `.shortcuts/skip-experiment` | Experiment widget: same engine, count/sweep/JSON/burn-preview/timing, never writes the ledger. |
+
+Data flow inside `analyze()`:
+
+1. **Frames:** ffmpeg decodes the clip to 164×292 grayscale at 60 fps
+   (`load_frames`). That is plenty for a 1-D hop signal and keeps the
+   phone fast; the burn re-encodes the original full-res file, never
+   the downscale.
+2. **ROI:** `auto_roi()` (below) picks one box for the clip.
+3. **Video signals:** `signals()` extracts two 1-D series from the box
+   — dark-pixel vertical centroid and lower-body motion energy.
+   `active_intervals()` finds the sustained-motion runs (the sets),
+   `reset_windows()` flags trip/restart bursts, and
+   `choose_video_reps()` picks the signal whose count is stable
+   across prominence thresholds 0.10/0.20/0.35 (the plateau test).
+4. **Audio:** `audio_channel()` builds per-band envelopes from FFT
+   windows (1024-sample window, 240-sample hop, 200 Hz envelope),
+   picks the best band blind by autocorrelation in the 0.22–0.8 s lag
+   range, and peak-counts it inside the active intervals. Bands:
+   broadband, lf_thump, lowmid, mid, hf_slap (3–8 kHz), vhf_whoosh
+   (8–16 kHz), plus spectral flux. Video reps are used only afterward
+   for phase verification, so the audio count stays independent.
+5. **Fusion:** the audio-to-video phase offset is searched in
+   ±0.25 s for the offset maximizing matches within 0.15 s. Matched
+   reps count once. Interior single-signal reps are added only when
+   the two counts actually disagree (they repair a real gap, e.g.
+   full Skip 118 video 188 / audio 196 → fused 191; adding them when
+   counts already agree double-counts jitter). Reps inside
+   trip/restart windows are excluded as ambiguous. If video finds
+   nothing but audio is strongly periodic (autocorr ≥ 0.5, cadence
+   60–260/min), the audio count is proposed at low-review instead of
+   a silent fused 0. Confidence comes from the fusion verdict plus
+   audio autocorrelation/plateau stability.
+6. **Confirm:** the widget shows video/audio/fused and waits.
+   `--record` requires `--confirmed-total`, so no counter ever
+   changes silently; cancel at any dialog writes nothing. The ledger
+   (`~/.termux-backup-state/skip_reps.json`) is keyed by clip
+   SHA-256, dedupes re-counts (exit 3, burn refused too, so a
+   duplicate never half-applies), and the cumulative total is summed
+   on read, never stored.
+7. **Burn:** `burn_filter()` builds one ffmpeg drawtext/drawbox
+   filtergraph (live/final/both/f3/debug, `--hud-y` position,
+   cumulative off/public/hidden); `burn_video()` encodes it (fast
+   preview = half-res, veryfast, `h264_mediacodec` first with
+   libx264 fallback; real burn = full-res) and media-scans the
+   output. Burn text never contains apostrophes — they break
+   filtergraph parsing downstream (learned the hard way, see
+   changelog).
+
+Everything the engine decided is in the sidecar JSON: ROI, chosen
+signal with plateau counts, active/reset intervals, rep timestamps,
+audio bands with autocorr/FFT peaks, matched/unmatched lists, phase
+offset, segments, streak, best rolling 60 s. `--from-json` reuses a
+sidecar (hash-checked against the clip) so burn/ledger finalize
+without recounting. `--sweep` adds a prominence/min-interval
+sensitivity grid; `--plot` renders the signals (matplotlib, optional).
+
+## Is the box dynamic? Does it follow the person?
+
+No — today the rectangle is **one static box per clip**, chosen
+before counting starts. `auto_roi()` averages the frame-difference
+motion over the whole clip into a column profile (rows 25–85% of
+frame height), smooths it, finds the contiguous run of columns above
+35% of the peak around the strongest column, pads by 8% of frame
+width each side, and returns `(x0, 0.25, x1, 0.80)`. The y-range is
+fixed; only x adapts, and only once. The debug burn draws exactly
+that box, so what you see is what was watched.
+
+That is the right default for tripod clips: the jumper stays in one
+spot, and a whole-clip profile averages out rope swings, passers-by,
+and exposure changes. It fails if you drift sideways across the
+frame mid-set, walk to a new spot between sets, or someone else
+moves more than you do — the box then covers where motion was on
+average, not where you are now.
+
+Dynamic options, weighed but **not implemented**:
+
+| Option | How | Buys | Costs / failure modes |
+|---|---|---|---|
+| Windowed auto-ROI | Recompute the column profile every N seconds (e.g. 5 s windows, 50% overlap), smooth the box edges over time, extract signals per window | Follows slow drift and set-to-set repositioning; reuses existing code almost as-is | Box jitter becomes signal noise at window seams; a quiet window (rest between sets) has no profile peak and must hold the last box; needs per-window plateau/fusion bookkeeping |
+| Centroid-following ROI | Track the dark-pixel (or motion) centroid x per frame, center a fixed-width box on a smoothed version of it | Continuous following, cheap (centroid already computed) | The rope and swinging arms pull the centroid; if tracking locks onto background clutter it walks off and never recovers; feedback loop between box and signal |
+| Background subtraction | Median frame as background, per-frame foreground mask, largest moving blob = subject, box = blob bounds | Real subject localization, handles clothing/background color better than the dark-pixel rule | Memory/compute on phone at 60 fps (fine at 164×292, still a rewrite); auto-exposure and shadows corrupt the median; gym mirrors/other people create competing blobs |
+| Pose estimation (MoveNet) | Keypoint model per frame (ankles/wrists), count ankle periodicity directly | Knows where the person is, framing-robust, the long-term answer; already in the Coral/Pi winter-break plan | Model runtime on phone in Termux is the hard part (no ML stack today); on Pi + Coral Edge TPU it is proven hardware, but that makes counting a Pi batch job, not a widget tap; keypoint jitter at small-in-frame distances |
+
+Recommendation if drift ever bites in practice: windowed auto-ROI
+first (smallest change, same signals), MoveNet on the Pi as the
+batch verifier later. Until a real clip fails from drift, static
+per-clip is simpler and its failure is loud (video count collapses,
+audio fallback proposes low-review, confirm dialog decides).
+
+## Reading the debug HUD
+
+- **Yellow box** — the ROI actually watched. Feet outside it = the
+  count is blind there; reframe or pass `--roi`.
+- **Green flash** — a counted rep. **Cyan inset flash** — an audio
+  peak. Firing together, hop after hop, is agreement you can see.
+- **Plateau lines** — count at prominence 0.10/0.20/0.35. Flat =
+  trustworthy; sliding = that signal is threshold-sensitive and
+  lost the plateau test.
+- **Match / unmV / unmA / ph** — matched reps, unmatched video,
+  unmatched audio, and the measured phase offset in seconds.
+- **Audio band + r** — the blind-picked band and its autocorrelation
+  (r ≥ 0.5 strong, 0.35–0.5 medium, below that advisory only).
+- **Bottom strip** — motion envelope over the clip; sets, trips, and
+  rest gaps are visible as plateaus, spikes, and valleys.
+
+## Tests
+
+`tests/test-skip-count.py` (engine: auto-ROI right-side subject,
+drift-surviving centroid, motion fallback, fusion cases, ledger
+dedupe/recount, dialog parsing, burn filter incl. F3/debug/hud-y,
+media-scan present/absent, fast-burn render) and
+`tests/test-skip-experiment.py` (widget dispatch, cancel writes
+nothing, clipboard payload). Run both before shipping engine changes;
+Skip 118 excerpt 30/30/30 and Skip 119 178/178/178 on the phone
+original are the regression anchors.
+
 ## Validation (Dec 27, 2026)
 
 - 10.6 s excerpt: video 30, audio 30 blind, agree, 200/min.

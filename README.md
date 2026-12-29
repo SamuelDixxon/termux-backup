@@ -162,6 +162,58 @@ version reported zero folders on the phone. The scan root is resolved
 with `readlink -f` before any `find` runs
 ([docs/debugging.md](docs/debugging.md)).
 
+## Skip rep counter
+
+`skip-count` counts jump-rope reps in a tripod clip on the phone —
+no ML model, no cloud. Two independent signals (video + audio) count
+the same hops, you confirm or correct the total, and it can burn a
+live counter into the video. Confirmed reps go in a per-clip ledger;
+episode numbering is untouched. First on-device run found a real bug
+(body outside a fixed region of interest, video read 0 while audio
+read 179 — and 179 was right); the fix and the validation numbers are
+in [docs/skip-count.md](docs/skip-count.md).
+
+```mermaid
+flowchart TD
+    A["Tripod clip<br/>feet in frame"] --> B["Video: auto-ROI finds<br/>where the motion is"]
+    A --> C["Audio: FFT band envelopes<br/>rope whoosh pulses per hop"]
+    B --> D["Centroid vs motion-energy<br/>stable-plateau signal wins"]
+    C --> E["Best band picked blind<br/>by autocorrelation"]
+    D --> F{"Fusion: phase-align,<br/>match peaks"}
+    E --> F
+    F --> G["Confirm / edit / cancel<br/>cancel writes nothing"]
+    G --> H["Optional burn: live / F3 HUD /<br/>F3 debug / final total"]
+    G --> I["Ledger entry by clip SHA-256<br/>cumulative total computed on read"]
+```
+
+**Use it:** `pkg install python ffmpeg python-numpy`, `sync-in`, then
+tap the **skip-count** widget: pick a recent skip/Camera clip, review
+video / audio / fused counts, Accept / Edit total / Cancel, pick a
+burn style. **skip-experiment** is the same engine with no ledger
+writes — count only, stability sweep, JSON sidecar, burn preview
+(fast half-res, media-scanned so Gallery sees it), timing run.
+
+**Burn styles:** live counter, final total, both, `f3` (Minecraft-F3
+debug HUD: reps, time, frame, cadence, streak, video/audio, fusion
+verdict), and `debug` (F3 plus the counting diagnostics drawn on the
+frame — ROI box, green flash per counted rep, cyan flash per audio
+peak, plateau counts, motion-envelope strip). Reading the debug HUD:
+a flat plateau line (e.g. motion 180/178/178) means that signal's
+count barely moves when the detection threshold changes, so it is
+trusted; a sliding line (centroid 172/164/149) is why the other
+signal won. Green and cyan flashes firing together = the two signals
+agree hop by hop.
+
+**Limits, honestly:** tripod framing with feet in frame; the ROI box
+is chosen once per clip from where motion is and does not follow you
+if you drift across the frame mid-set (dynamic options are weighed in
+[docs/skip-count.md](docs/skip-count.md)); counting is post-hoc, not
+real-time while filming (signal selection and fusion need the whole
+clip); dark clothing on a dark floor weakens the centroid signal
+(the motion fallback covers the known case); a soft rope on carpet
+can kill the audio whoosh, and audio then degrades to advisory
+instead of false-flagging.
+
 ## Layout after the declutter (v4.4.32–v4.4.36)
 
 Five releases in November 2026 reorganized where everything lives, so the
@@ -227,6 +279,7 @@ mentions what's new since your last session.
 | [docs/proposals.md](docs/proposals.md) | What's next? (voice control, efficiency ideas) |
 | [docs/operations.md](docs/operations.md) | Install, dependencies, storage zones, Pi setup, utility reference |
 | [docs/scheduling.md](docs/scheduling.md) | How does the project stay synced on its own? (nightly-sync, scheduler tradeoffs) |
+| [docs/skip-count.md](docs/skip-count.md) | How does the jump-rope counter work? (signals, fusion, debug HUD, dynamic-ROI options) |
 | [docs/changelog.md](docs/changelog.md) | What changed, when -- and what's still unverified |
 
 ---
