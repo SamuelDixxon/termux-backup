@@ -19,9 +19,10 @@ is `lib/skip-count.py` (Python + NumPy + ffmpeg, no ML model).
 Tap **skip-experiment** to play with the engine without touching the
 ledger or episode counters: pick a recent skip/Camera clip, then a mode
 — Count only, Sweep stability, Count + JSON sidecar
-(`<clip>.skip-experiment.json`), Burn preview (live counter or F3 HUD
-into a `*_skip-preview.mp4` copy, original untouched, never
-overwritten), or
+(`<clip>.skip-experiment.json`), Burn preview (live counter, F3 HUD, or F3 debug into a
+`*_skip-preview.mp4` copy, original untouched, never overwritten;
+preview encode is fast half-res and the output is media-scanned so
+Gallery sees it immediately), or
 Timing run (elapsed seconds, for comparing phone CPUs). The result
 dialog shows video/audio/fused counts, cadence, confidence, and elapsed
 time; full engine output is copied to the clipboard for paste-back.
@@ -43,13 +44,30 @@ python3 ~/termux-backup/lib/skip-count.py clip.mp4 --burn out.mp4 \
   --confirmed-total 191 --ledger ~/.termux-backup-state/skip_reps.json --record
 ```
 
-- `--burn-style live|final|both|f3` — incrementing counter, final
-  total only, both (default), or `f3`: a Minecraft-F3-style debug HUD
-  (top-left, monospace, semi-transparent backing) showing label, reps,
-  time, frame, rolling cadence, streak, video/audio counts, and fusion
-  verdict/confidence. `--label TEXT` sets the HUD title line (default:
-  clip filename stem). Widget burn dialog offers Live counter / F3 HUD
-  counter / Final total only / No burn.
+- `--burn-style live|final|both|f3|debug` — incrementing counter,
+  final total only, both (default), `f3`: a Minecraft-F3-style debug
+  HUD (monospace, semi-transparent backing) showing label, reps, time,
+  frame, rolling cadence, streak, video/audio counts, and fusion
+  verdict/confidence; or `debug`: f3 plus counting diagnostics — the
+  auto-ROI box drawn on frame (green flash per counted rep, cyan
+  inset flash per audio peak), chosen signal with motion/centroid
+  plateau counts, matched/unmatched counts and phase offset, best
+  audio band and autocorrelation, and a motion-envelope strip along
+  the bottom. `--label TEXT` sets the HUD title line (default: clip
+  filename stem). Widget burn dialogs offer Live counter / F3 HUD
+  counter / F3 debug / Final total only / No burn.
+- Counter/HUD position: `--hud-y FRAC` (default 0.10) sets the top of
+  the counter/HUD as a fraction of frame height, clear of the episode
+  label burned at the very top.
+- `--fast-burn` is the preview encode: half resolution, veryfast
+  preset, Android hardware encoder (`h264_mediacodec`) tried first
+  when ffmpeg lists it, automatic libx264 fallback. Real burn stays
+  full-res default preset. Burn outputs are `termux-media-scan`ned
+  when available (guarded, non-fatal) so Gallery shows them at once.
+  True real-time-while-filming is not possible in this post-hoc
+  design (plateau/fusion need the whole clip); fast preview is the
+  near-real-time path. On-device Skip 119: count ~19.5 s, full-res
+  preview encode ~78 s of the 97.9 s total.
 - `--cumulative off|public|hidden` — cumulative ledger total not shown,
   shown throughout, or burned only on the first ~0.05 s (fixed frame:
   grab frame 1 to recover it; invisible in normal playback).
@@ -106,7 +124,9 @@ deleting a line is a clean undo.
   detrended centroid, motion-plateau fallback, phase-aligned fusion,
   audio-only low-review fallback): Skip 119 now video 176 / audio 178
   / fused 176 (Samuel: actual ~179), Skip 118 excerpt still
-  30 / 30 / 30. Phone retest pending after sync-in.
+  30 / 30 / 30. Phone retest Dec 28, 2026: video 178 / audio 178 / fused 178 on
+  the phone original. v4.4.48 adds hud-y position, debug burn,
+  media-scan of outputs, and fast preview encode.
   Known risks: light clothing on light background (dark-centroid
   assumption; motion fallback covers some of it), soft rope/carpet
   killing the whoosh (audio then degrades to advisory instead of

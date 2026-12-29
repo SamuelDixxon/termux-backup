@@ -102,5 +102,68 @@ payloads3 = [p.split("text='", 1)[1].rsplit("':", 1)[0]
              for p in g3.split(",drawtext")]
 check("f3 text no apostrophes", all("'" not in p for p in payloads3))
 
+# --- v4.4.48: hud-y position, debug style, media scan, fast burn ---
+g4 = sc.burn_filter([1.0, 1.3], 2, 2.0, style="live")
+check("live counter lowered to hud-y 0.10", "y=h*0.100" in g4)
+g5 = sc.burn_filter([1.0, 1.3], 2, 2.0, style="f3", hud_y=0.12,
+                    hud={"label": "Skip 119"})
+check("f3 hud-y configurable", "y=h*0.120" in g5)
+g6 = sc.burn_filter([1.0, 1.3, 1.6], 3, 2.0, style="debug",
+                    hud={"label": "Skip 119", "video": 178, "audio": 178,
+                         "verdict": "agree", "confidence": "medium-high",
+                         "best_streak": 178,
+                         "roi": [0.463, 0.25, 1.0, 0.8],
+                         "audio_ts": [1.05, 1.35, 1.65],
+                         "motion_envelope": [0.2, 0.9, 0.5, 1.0],
+                         "debug_lines": ["Signal motion motion 181/180/180 cent 170/161/147",
+                                         "Match 156 unmV 22 unmA 22 phase 0.03s",
+                                         "Audio hf_slap r=0.778 ROI x0.46-1.00 y0.25-0.80"]})
+check("debug roi box", "drawbox=x=iw*0.463" in g6 and "color=yellow" in g6)
+check("debug rep+audio flashes",
+      "color=lime" in g6 and "color=cyan" in g6
+      and "between(t,1.00,1.12)" in g6)
+check("debug diagnostic lines",
+      "Signal motion" in g6 and "Match 156" in g6 and "hf_slap" in g6)
+check("debug motion strip", g6.count("t=fill") == 4)
+payloads6 = [p.split("text='", 1)[1].rsplit("':", 1)[0]
+             for p in g6.split(",drawtext") if "text='" in p]
+check("debug text no apostrophes", all("'" not in p for p in payloads6))
+# media_scan: guarded, non-fatal when absent; called when present
+sc.media_scan("/nonexistent/out.mp4")  # must not raise
+check("media_scan absent is non-fatal", True)
+with tempfile.TemporaryDirectory() as td:
+    marker = os.path.join(td, "scanned.txt")
+    stub = os.path.join(td, "termux-media-scan")
+    with open(stub, "w") as fh:
+        fh.write(f"#!/bin/sh\necho \"$1\" > {marker}\n")
+    os.chmod(stub, 0o755)
+    old_path = os.environ["PATH"]
+    os.environ["PATH"] = td + ":" + old_path
+    try:
+        sc.media_scan(os.path.join(td, "out.mp4"))
+    finally:
+        os.environ["PATH"] = old_path
+    check("media_scan invoked when present",
+          os.path.exists(marker) and "out.mp4" in open(marker).read())
+# fast burn renders (half-res) and scans; skip if ffmpeg absent
+if sc.shutil.which("ffmpeg"):
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "in.mp4"); out = os.path.join(td, "out.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+                        "-i", "testsrc=size=320x568:rate=30:duration=1",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                        "-shortest", src], check=True)
+        graph = sc.burn_filter([0.3, 0.6], 2, 1.0, style="debug",
+                               hud={"label": "T", "roi": [0.1, 0.25, 0.9, 0.8],
+                                    "audio_ts": [0.35, 0.65],
+                                    "motion_envelope": [0.5, 1.0],
+                                    "debug_lines": ["Signal motion"]})
+        sc.burn_video(src, out, graph, fast=True)
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams",
+                                "v:0", "-show_entries", "stream=width,height",
+                                "-of", "csv=p=0", out],
+                               capture_output=True, text=True).stdout.strip()
+        check("fast burn half-res output " + probe, probe == "160,284")
+
 print(f"\n{len(fails)} failures")
 sys.exit(1 if fails else 0)

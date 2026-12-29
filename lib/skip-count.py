@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signal-only jump-rope rep counter (v4.4.47; design: docs/skip-count.md).
+"""Signal-only jump-rope rep counter (v4.4.48; design: docs/skip-count.md).
 
 Counts hops (not rope passes) from a tripod clip:
   ROI             = auto by default: subject x-range from the motion
@@ -31,12 +31,27 @@ Counts hops (not rope passes) from a tripod clip:
 
 Usage:
   skip-count.py clip.mp4 [--json sidecar.json] [--sweep] [--plot out.png]
-  skip-count.py clip.mp4 --burn out.mp4 [--burn-style live|final|both|f3]
+  skip-count.py clip.mp4 --burn out.mp4
+                         [--burn-style live|final|both|f3|debug]
                          [--cumulative off|public|hidden] [--label TEXT]
                          [--confirmed-total N] [--ledger PATH --record]
-  --burn-style f3 = Minecraft-F3-style debug HUD, top-left monospace:
-                    label, reps, time, frame, rolling cadence, streak,
-                    video/audio counts, fusion verdict/confidence.
+                         [--hud-y FRAC] [--fast-burn]
+  --burn-style f3 = Minecraft-F3-style debug HUD, monospace, set down
+                    from the top (--hud-y, default 0.10 of frame
+                    height, clear of the episode label): label, reps,
+                    time, frame, rolling cadence, streak, video/audio
+                    counts, fusion verdict/confidence.
+  --burn-style debug = f3 plus counting diagnostics: auto-ROI box on
+                    frame (green flash per counted rep, cyan inset
+                    flash per audio peak), chosen signal + plateau
+                    counts, matched/unmatched + phase offset, best
+                    audio band + autocorr, motion-envelope strip.
+  --fast-burn = preview encode: half resolution, veryfast preset,
+                    h264_mediacodec tried first when ffmpeg has it,
+                    automatic libx264 fallback. Real burn stays
+                    full-res default preset. Burn outputs are
+                    termux-media-scanned when available so Gallery
+                    sees them immediately.
   skip-count.py clip.mp4 --from-json sidecar.json --confirmed-total N
                          [--burn out.mp4] [--ledger PATH --record]
 ROI is in frame fractions for the body/dark-centroid region.
@@ -459,6 +474,12 @@ def analyze(clip, box, sweep=False):
                                     "implied_hops_bursts_minus_1": len(bursts) - 1},
         "confirmed_total": None,
         "manual": False,
+        # 120-bucket normalized motion envelope for the debug-burn
+        # strip; stored so --from-json burns can draw it too.
+        "motion_envelope_120": [round(float(v), 3) for v in (
+            np.array_split(smooth(motion, FPS // 2), 120)
+            and [seg.max() / max(smooth(motion, FPS // 2).max(), 1e-9)
+                 for seg in np.array_split(smooth(motion, FPS // 2), 120)])],
     }
     audio_report, audio_plot = audio_channel(clip, reps_clean, intervals)
     result["audio_channel"] = audio_report
@@ -617,7 +638,8 @@ def record_ledger(path, sha, reps, manual, recount=False):
 
 # --- burn: drawtext segments, no apostrophes in text (filtergraph bug) ---
 def burn_filter(timestamps, confirmed_total, duration_s, style="both",
-                cumulative="off", cumulative_total=None, hud=None):
+                cumulative="off", cumulative_total=None, hud=None,
+                hud_y=0.10):
     """Build ffmpeg filtergraph text. Live counter increments at each rep
     timestamp (capped at confirmed_total); final holds the total.
     style=f3 is a Minecraft-F3-style debug HUD (top-left, monospace,
@@ -627,16 +649,18 @@ def burn_filter(timestamps, confirmed_total, duration_s, style="both",
     cumulative=public shows cumulative total with final; hidden burns it
     only on the first ~0.05 s (fixed frame, recoverable, not shown in
     normal playback)."""
-    if style not in ("live", "final", "both", "f3"):
+    if style not in ("live", "final", "both", "f3", "debug"):
         sys.exit(f"skip-count: bad --burn-style {style}")
     if cumulative not in ("off", "public", "hidden"):
         sys.exit(f"skip-count: bad --cumulative {cumulative}")
+    # Counter sits hud_y down the frame (default 10%), clear of the
+    # episode label/title burned at the very top (Samuel, Dec 28).
     base = ("drawtext=text='{text}':fontsize=h/18:fontcolor=white:"
-            "box=1:boxcolor=black@0.55:boxborderw=12:x=w-tw-24:y=24"
-            ":enable='{enable}'")
+            "box=1:boxcolor=black@0.55:boxborderw=12:x=w-tw-24:"
+            f"y=h*{hud_y:.3f}" ":enable='{enable}'")
     parts = []
     ts = [t for t in timestamps if 0 <= t <= duration_s]
-    if style == "f3":
+    if style in ("f3", "debug"):
         hud = hud or {}
         label = hud.get("label") or "Skip"
         video_n = hud.get("video", "?")
@@ -644,9 +668,11 @@ def burn_filter(timestamps, confirmed_total, duration_s, style="both",
         verdict = hud.get("verdict", "?")
         conf = hud.get("confidence", "?")
         best_streak = hud.get("best_streak", "?")
-        f3 = ("drawtext=text='{text}':font=monospace:fontsize=h/44:"
+        f3 = ("drawtext=text='{text}':font=monospace:"
+              f"fontsize=h/{52 if style == 'debug' else 44}:"
               "fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:"
-              "x=18:y=18:line_spacing=7:enable='{enable}'")
+              f"x=18:y=h*{hud_y:.3f}:line_spacing=7"
+              ":enable='{enable}'")
         # streak/cadence per rep from the timestamps themselves
         bounds = [0.0] + ts + [duration_s]
         for i in range(len(ts) + 1):
@@ -669,11 +695,49 @@ def burn_filter(timestamps, confirmed_total, duration_s, style="both",
                      f"Streak: {streak} (best {best_streak})",
                      f"Video {video_n} Audio {audio_n}",
                      f"Fusion {verdict} {conf}"]
+            if style == "debug":
+                lines += hud.get("debug_lines", [])
             text = "\n".join(
                 str(ln).replace("'", "").replace(":", r"\:")
                 for ln in lines)
             parts.append(f3.format(
                 text=text, enable=f"between(t,{t0:.2f},{t1:.2f})"))
+    if style == "debug":
+        hud = hud or {}
+        rx0, ry0, rx1, ry1 = hud.get("roi", (0.05, 0.25, 0.95, 0.80))
+        # ROI box the counter actually watched (yellow, always on)
+        parts.append(
+            f"drawbox=x=iw*{rx0:.3f}:y=ih*{ry0:.3f}"
+            f":w=iw*{rx1 - rx0:.3f}:h=ih*{ry1 - ry0:.3f}"
+            ":color=yellow@0.8:t=4")
+        # green ROI flash at each counted rep, cyan inset flash at
+        # each audio peak: watch the two signals fire (or not) live.
+        def flash(times, inset, color):
+            # Chunked: one enable expression with ~180 between() terms
+            # blows ffmpeg filtergraph parsing (Cannot allocate memory).
+            times = [t for t in times if 0 <= t <= duration_s]
+            out = []
+            for i in range(0, len(times), 20):
+                wins = "+".join(f"between(t,{t:.2f},{t + 0.12:.2f})"
+                                for t in times[i:i + 20])
+                out.append(
+                    f"drawbox=x=iw*{rx0:.3f}+{inset}:y=ih*{ry0:.3f}+{inset}"
+                    f":w=iw*{rx1 - rx0:.3f}-{2 * inset}"
+                    f":h=ih*{ry1 - ry0:.3f}-{2 * inset}"
+                    f":color={color}@0.9:t=6:enable='{wins}'")
+            return out
+        parts += flash(ts, 0, "lime")
+        parts += flash(hud.get("audio_ts", []), 14, "cyan")
+        # motion-envelope strip along the bottom (120 buckets from
+        # analyze; static drawboxes, no per-frame cost beyond draw)
+        env = hud.get("motion_envelope") or []
+        for i, v in enumerate(env):
+            if v <= 0.01:
+                continue
+            parts.append(
+                f"drawbox=x=iw*{i / len(env):.4f}:y=ih-ih*{0.07 * v:.4f}"
+                f":w=iw/{len(env)}+1:h=ih*{0.07 * v:.4f}"
+                ":color=white@0.45:t=fill")
     if style in ("live", "both") and ts:
         # REPS 0 until first rep, then n until next rep / end
         parts.append(base.format(text="REPS 0",
@@ -692,7 +756,7 @@ def burn_filter(timestamps, confirmed_total, duration_s, style="both",
         if cumulative_total is None:
             sys.exit("skip-count: --cumulative needs a cumulative total "
                      "(use --ledger or --cumulative-total)")
-        cum_y = "h-th-24" if style == "f3" else "24"
+        cum_y = "h-th-24" if style in ("f3", "debug") else f"h*{hud_y:.3f}"
         cum = ("drawtext=text='TOTAL {n}':fontsize=h/28:fontcolor=white:"
                "box=1:boxcolor=black@0.55:boxborderw=8:x=24:y=" + cum_y +
                ":enable='{enable}'")
@@ -701,26 +765,59 @@ def burn_filter(timestamps, confirmed_total, duration_s, style="both",
         parts.append(cum.format(n=int(cumulative_total), enable=enable))
     graph = ",".join(parts)
     for p in parts:  # text payloads must never contain apostrophes
+        if "text='" not in p:
+            continue
         payload = p.split("text='", 1)[1].rsplit("':", 1)[0]
         if "'" in payload:
             sys.exit("skip-count: apostrophe in burn text (known bug)")
     return graph
 
 
-def burn_video(clip, out, graph):
+def media_scan(path):
+    """Make a new file in shared storage visible to Gallery at once.
+    Samuel could not see the burn preview until it was scanned.
+    Guarded + non-fatal: absent on Pi/VM, and a scan failure must
+    never fail a burn that already succeeded."""
+    exe = shutil.which("termux-media-scan")
+    if exe:
+        try:
+            subprocess.run([exe, os.path.abspath(path)],
+                           capture_output=True, timeout=30)
+        except Exception:
+            pass
+
+
+def burn_video(clip, out, graph, fast=False):
     if not shutil.which("ffmpeg"):
         sys.exit("skip-count: ffmpeg missing. On Termux: "
                  "pkg install python ffmpeg python-numpy")
     # Graph passed as one -vf arg: filter_script options were removed in
     # newer ffmpeg, and even 200 rep segments stay well under ARG_MAX.
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", clip,
-           "-vf", graph, "-c:a", "copy", out]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode != 0:
+    # fast=True is the preview path: half resolution + veryfast, and
+    # Android hardware encode (h264_mediacodec) tried first when this
+    # ffmpeg lists it, with automatic libx264 fallback on any failure.
+    # Real burn (fast=False) is unchanged: full res, default preset.
+    vf = graph
+    attempts = [[]]
+    if fast:
+        vf = "scale=iw/2:ih/2," + graph
+        attempts = [["-preset", "veryfast", "-crf", "23"]]
+        enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"],
+                             capture_output=True, text=True).stdout
+        if "h264_mediacodec" in enc:
+            attempts.insert(0, ["-c:v", "h264_mediacodec", "-b:v", "6M"])
+    last_err = ""
+    for extra in attempts:
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", clip,
+               "-vf", vf] + extra + ["-c:a", "copy", out]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0 and os.path.getsize(out) > 0:
+            media_scan(out)
+            return
+        last_err = r.stderr.strip()[-400:]
         if os.path.exists(out):
             os.remove(out)
-        sys.exit(f"skip-count: burn failed: {r.stderr.strip()[-400:]}")
-
+    sys.exit(f"skip-count: burn failed: {last_err}")
 
 
 def parse_dialog_choice(raw):
@@ -753,8 +850,14 @@ def main():
     ap.add_argument("--plot", help="optional signal plot (needs matplotlib)")
     ap.add_argument("--burn", metavar="OUT.mp4")
     ap.add_argument("--burn-style",
-                    choices=["live", "final", "both", "f3"],
+                    choices=["live", "final", "both", "f3", "debug"],
                     default="both")
+    ap.add_argument("--hud-y", type=float, default=0.10,
+                    help="counter/HUD top as frame-height fraction "
+                         "(default 0.10, clear of episode label)")
+    ap.add_argument("--fast-burn", action="store_true",
+                    help="preview encode: half-res, veryfast, "
+                         "h264_mediacodec first if available")
     ap.add_argument("--label", help="HUD label for --burn-style f3 "
                     "(default: clip filename stem)")
     ap.add_argument("--cumulative", choices=["off", "public", "hidden"],
@@ -826,19 +929,42 @@ def main():
 
     if args.burn:
         stem = os.path.splitext(os.path.basename(args.clip))[0]
+        ac = result.get("audio_channel", {})
+        vs = result.get("video_signal", {})
+        fus = result.get("fusion", {})
+        def plateau(d):
+            return "/".join(str(d.get(k, "?"))
+                            for k in ("0.1", "0.2", "0.35"))
         hud = {"label": args.label or stem,
                "video": result.get("proposed_total", "?"),
-               "audio": result.get("audio_channel", {}).get(
-                   "audio_peak_count_active", "?"),
-               "verdict": result.get("audio_channel", {}).get(
-                   "fusion_verdict", "?"),
+               "audio": ac.get("audio_peak_count_active", "?"),
+               "verdict": ac.get("fusion_verdict", "?"),
                "confidence": result.get("confidence_label", "?"),
-               "best_streak": result.get("max_consecutive_streak", "?")}
+               "best_streak": result.get("max_consecutive_streak", "?"),
+               "roi": result.get("roi", (0.05, 0.25, 0.95, 0.80)),
+               "audio_ts": ac.get("audio_peak_timestamps_s", []),
+               "motion_envelope": result.get("motion_envelope_120", []),
+               "debug_lines": [
+                   f"Signal {vs.get('signal', '?')}",
+                   f"Plateau mot {plateau(vs.get('motion_counts_by_prom', {}))}",
+                   f"Plateau cent {plateau(vs.get('centroid_counts_by_prom', {}))}",
+                   f"Match {fus.get('matched_reps', '?')} "
+                   f"unmV{len(fus.get('unmatched_video_s', []))} "
+                   f"unmA{len(fus.get('unmatched_audio_s', []))} "
+                   f"ph{fus.get('phase_offset_s', '?')}s",
+                   f"Audio {ac.get('best_band', '?')} "
+                   f"r={ac.get('best_band_autocorr_r', '?')}",
+                   f"ROI x{result.get('roi', [0,0,0,0])[0]:.2f}"
+                   f"-{result.get('roi', [0,0,0,0])[2]:.2f} "
+                   f"y{result.get('roi', [0,0,0,0])[1]:.2f}"
+                   f"-{result.get('roi', [0,0,0,0])[3]:.2f}",
+               ]}
         graph = burn_filter(fused_ts, confirmed, result["duration_s"],
                             style=args.burn_style,
                             cumulative=args.cumulative,
-                            cumulative_total=cumulative, hud=hud)
-        burn_video(args.clip, args.burn, graph)
+                            cumulative_total=cumulative, hud=hud,
+                            hud_y=args.hud_y)
+        burn_video(args.clip, args.burn, graph, fast=args.fast_burn)
         result["burned_output"] = os.path.basename(args.burn)
         result["burn_style"] = args.burn_style
         result["cumulative_mode"] = args.cumulative

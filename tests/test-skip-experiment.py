@@ -112,5 +112,11 @@ check("mode cancel clean", r.returncode == 0 and not (home / "engine.log").exist
 home, clip, r = run_case([flip(0)], clip=False)
 check("no clips loud", r.returncode == 1 and "No skip/Camera clips" in r.stderr, r.stderr)
 
+# 9. v4.4.48: debug preview style + fast-burn flag dispatch
+home, clip, r = run_case([flip(0), flip(3), flip(2)])
+log = (home / "engine.log").read_text() if (home / "engine.log").exists() else ""
+check("debug style dispatched", "--burn-style debug" in log, log)
+check("preview fast-burn flag", "--fast-burn" in log, log)
+
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
